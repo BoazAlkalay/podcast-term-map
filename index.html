@@ -174,6 +174,12 @@ input[type=range] { width: 100%; }
 #shiftLine { font-size: 13px; color: var(--text-2); margin-top: 6px; }
 #shiftLine b { color: var(--text); }
 #axisNote { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.axKey { margin-top: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 14px; line-height: 1.6; color: var(--text); max-width: 75ch; }
+.axKey .r { display: grid; grid-template-columns: 105px 1fr; gap: 8px; }
+.axKey .k { color: var(--muted); font-weight: 600; }
+.axKey .w { color: var(--muted); }
+.axKey p { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
+.axKey .ov { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--a); background: var(--bg); font-size: 13px; color: var(--text-2); }
 #ts { height: 420px; width: 100%; overflow: auto; }
 #words { width: 100%; overflow: visible; }   /* the word chart sets its own height; no inner scrollbar */
 .empty { color: var(--muted); padding: 24px 4px; }
@@ -804,6 +810,20 @@ details.mth > p { padding: 0 0 10px; }
   // AI-interpreted axis labels (label_axes.py): optional file next to the bundle.
   if (CHOSEN) await loadData(BASE + 'axislabels.js');
   const AX_AI = window.AXISLABELS && window.AXISLABELS.maps ? window.AXISLABELS : null;
+  // v3 labels mark axes with no readable contrast; their ends then show words only.
+  const axAiOk = (ai, k) => !!(ai && ai[k] && ai[k].contrast !== 'none');
+  // Key under the map: each axis as one contrast, the reading rule, and the overlap note (prompt v3).
+  function axisKeyHtml(mk, useAi) {
+    const lab = MAP_AXES[mk]; if (!lab || lab.length < 2) return '';
+    const ai = useAi && AX_AI && AX_AI.maps && AX_AI.maps[mk];
+    const endTxt = (k, side) => axAiOk(ai, k) && ai[k][side] && ai[k][side].label ? esc(ai[k][side].label)
+      : `<span class="w">${(lab[k][side] || []).slice(0, 3).map(esc).join(', ')}</span>`;
+    const ov = useAi && AX_AI && AX_AI.notes && AX_AI.notes[mk] && AX_AI.notes[mk].overlap;
+    return `<div class="axKey"><div class="r"><span class="k">Left ↔ right</span><span>${endTxt(0, 'neg')} ↔ ${endTxt(0, 'pos')}</span></div>` +
+      `<div class="r"><span class="k">Down ↔ up</span><span>${endTxt(1, 'neg')} ↔ ${endTxt(1, 'pos')}</span></div>` +
+      `<p>Each axis contrasts two kinds of talk. Shows toward one end talk about the term more like the words at that end and less like the words at the other. The ends aren’t opposite opinions, and they aren’t points on a scale.</p>` +
+      (ov ? `<div class="ov">${esc(ov)} Open an edge label to compare its words.</div>` : '') + `</div>`;
+  }
   const PAS_SRC = CHOSEN ? BASE + 'passages.js' : DATA + 'passages_latest.js';
   const WX_SRC = CHOSEN ? BASE + 'wordex.js' : DATA + 'wordex_latest.js';
   const M = B.manifest, NODES = B.nodes, EDGES = B.edges;
@@ -1440,7 +1460,7 @@ details.mth > p { padding: 0 0 10px; }
     } else {
       const lab = MAP_AXES[state.mapMode === 'centred' ? 'centred' : 'overall'];
       const ai = state.axLab === 'ai' && AX_AI && AX_AI.maps[state.mapMode === 'centred' ? 'centred' : 'overall'];
-      const end = (k, side, pre = '', post = '') => ai && ai[k] && ai[k][side] && ai[k][side].label
+      const end = (k, side, pre = '', post = '') => axAiOk(ai, k) && ai[k][side] && ai[k][side].label
         ? `${pre}<b>${esc(ai[k][side].label)}</b><span class="aibadge">AI${ai[k][side].weak ? ' · weak' : ''}</span>${post}<span class="axw">${(lab[k][side] || []).slice(0, 3).map(esc).join(', ')}</span>` : pre + words(lab[k][side]) + post;
       const tt = 'Click for the words behind this label';
       if (lab) {
@@ -1450,7 +1470,7 @@ details.mth > p { padding: 0 0 10px; }
         set('axB', end(1, 'neg', '↓ '), tt);
       } else ['axL', 'axR', 'axT', 'axB'].forEach(id => set(id, ''));
       const share = state.mapMode === 'centred' ? M.map_share_centred : M.map_share;
-      note.textContent = 'Edge words describe what sets each end of an axis apart from the other end.';
+      note.innerHTML = axisKeyHtml(state.mapMode === 'centred' ? 'centred' : 'overall', state.axLab === 'ai');
     }
     const sh = SHIFTS.find(x => x.period === state.p);
     document.getElementById('shiftLine').innerHTML = sh
@@ -2828,7 +2848,7 @@ details.mth > p { padding: 0 0 10px; }
     const ai = AX_AI && AX_AI.maps && AX_AI.maps.overall, lab = MAP_AXES.overall;
     const end = (kk, side, arrow) => {
       const words = lab && lab[kk] && lab[kk][side] ? lab[kk][side].slice(0, 3).map(esc).join(', ') : '';
-      const L = ai && ai[kk] && ai[kk][side] && ai[kk][side].label;
+      const L = axAiOk(ai, kk) && ai[kk][side] && ai[kk][side].label;
       return L ? `${arrow}<b>${esc(L)}</b> <span class="aibadge">AI${ai[kk][side].weak ? ' · weak' : ''}</span><span class="axw">${words}</span>`
         : words ? `${arrow}<span class="axw">${words}</span>` : '';
     };
@@ -2836,7 +2856,7 @@ details.mth > p { padding: 0 0 10px; }
       [end(1, 'pos', '↑ '), 'top:6px;left:50%;transform:translateX(-50%);text-align:center', 'axT'], [end(1, 'neg', '↓ '), 'bottom:6px;left:50%;transform:translateX(-50%);text-align:center', 'axB']];
     const axHtml = ax.filter(a => a[0]).map(a => `<button type="button" class="stAx" data-ax="${a[2]}"${narrow ? '' : ` style="${a[1]}"`}>${a[0]}</button>`).join('');
     // On narrow screens the edge labels would cover the dots, so they go in a list under the map.
-    el.innerHTML = `<div class="stMapIn" style="height:${H}px">${svg}${narrow ? '' : axHtml}</div>` + (narrow && axHtml ? `<div class="stAxList">${axHtml}</div>` : '');
+    el.innerHTML = `<div class="stMapIn" style="height:${H}px">${svg}${narrow ? '' : axHtml}</div>` + (narrow && axHtml ? `<div class="stAxList">${axHtml}</div>` : '') + (withTrails ? '' : axisKeyHtml('overall', true));
     // Live tooltip: hovering (or clicking) an edge label opens the same popup as the dashboard map: words, AI label, model's reason.
     el.querySelectorAll('.stAx').forEach(b => {
       const show = ev => axisPop(ev, b.dataset.ax, 'overall');
@@ -2850,7 +2870,7 @@ details.mth > p { padding: 0 0 10px; }
       const dx = now.x - old.x, dy = now.y - old.y, m = months(old.period);
       if (Math.hypot(dx, dy) < 0.12 * span) return { m, txt: 'stayed close to where it was' };
       const [kk, side] = Math.abs(dx) >= Math.abs(dy) ? [0, dx > 0 ? 'pos' : 'neg'] : [1, dy > 0 ? 'pos' : 'neg'];
-      const L = ai && ai[kk] && ai[kk][side] && ai[kk][side].label;
+      const L = axAiOk(ai, kk) && ai[kk][side] && ai[kk][side].label;
       const where = { '0neg': 'left', '0pos': 'right', '1pos': 'up', '1neg': 'down' }[kk + side];
       return { m, txt: L ? `moved ${where}, toward “${L}”` : `moved ${where}` };
     };
