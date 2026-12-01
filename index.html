@@ -232,6 +232,13 @@ details.ctl-more[open] { flex-basis: 100%; order: 8; margin-left: 0; }
 #dispSet { font-size: 13px; position: relative; }
 #dispSet > summary { cursor: pointer; color: var(--text-2); padding: 4px 0; }
 #dispSet[open] { flex-basis: 100%; }
+/* Open "more detail" panels sit in a grey box, so it is clear what the summary line folds back up. */
+details.help[open], details.pair2[open], details.ctl-more[open], #dispSet[open], #thinBox[open] {
+  display: block; box-sizing: border-box; width: 100%; background: var(--surface); border: 1px solid var(--border);
+  border-left: 3px solid var(--text-2); border-radius: 6px; padding: 8px 12px; margin: 6px 0 10px; }
+details.help[open] > summary, details.pair2[open] > summary, details.ctl-more[open] > summary, #dispSet[open] > summary, #thinBox[open] > summary {
+  font-weight: 600; color: var(--text); margin-bottom: 6px; }
+details.help[open] > summary { border: 0; padding-left: 0; background: transparent; }
 .dispbox { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 0 2px; }
 #showSel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
 #showSel .selrow { margin: 0; }
