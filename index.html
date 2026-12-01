@@ -71,7 +71,7 @@
       case 't': return '<b>t</b> is a period.';
       case 'p': return '<b>p</b> is a period.';
       case 'i': return '<b>i</b> is the show being measured.';
-      case 'j': return '<b>j</b> runs over the other shows in the sum.';
+      case 'j': return '<b>j</b> counts through the shows in the sum, as written under it (all k placed shows, or every show except i).';
       case 'cos': return '<b>cos</b> is cosine similarity, which measures how closely two vectors point the same way, from 1 (same direction) to 0 (unrelated). It ignores length and looks only at direction.';
       case 'tr': return '<b>tr</b> is the trace, the sum of a matrix\'s diagonal. For a covariance matrix it adds up the variance in each of the 100 dimensions, giving the total spread as one number.';
       case 'Var': return '<b>Var</b> is variance, the expected squared distance of a quantity from its average. Here it is how much a value would change if a different set of episodes had been drawn.';
@@ -755,7 +755,7 @@ details.mth > p { padding: 0 0 10px; }
       Each dot is a cell (show × period). Its vector \(\mu\) is the mean over qualifying episodes (3+ mentions) of the episode-mean ALC embedding of the term (±5-token windows, word2vec 100-d × learned transform \(A\)).<br>
       <b>Similarity map:</b> joint classical MDS of all placed host cells (8+ episodes), one fixed frame for all periods, on noise-corrected squared distances \[ d^2_{ab} = \lVert \mu_a - \mu_b \rVert^2 - v_a - v_b \]
       Axis labels: word-pull between the overall mean ± 2 SD along the regression direction of \(\mu\) on each coordinate.<br>
-      <b>Relative to the group</b> (average shift removed): each cell becomes \(\mu_i - m_p\), where \(m_p\) is the equal-weight mean of the \(k\) shows placed in period \(p\) (needs \(k \ge 3\)). Its noise is \[ \operatorname{Var}(\mu_i - m_p) = v_i\left(1 - \tfrac{2}{k}\right) + \frac{1}{k^2}\sum_j v_j \] Within-period distances are unchanged.<br>
+      <b>Relative to the group</b> (average shift removed): each cell becomes \(\mu_i - m_p\), where \(m_p\) is the equal-weight mean of the \(k\) shows placed in period \(p\) (needs \(k \ge 3\)). Its noise is \[ \operatorname{Var}(\mu_i - m_p) = v_i\left(1 - \tfrac{2}{k}\right) + \frac{1}{k^2}\sum_{j=1}^{k} v_j \] Within-period distances are unchanged.<br>
       Cells with 3-7 episodes (faded) are placed out of sample (Gower 1968) without refitting the frame. Group diamonds = mean of member coordinates.<br>
       AI direction interpretations (label_axes.py, methods log M6): a Claude model labels each end from the up-to-25 word-pull words; prompt and model stored with the labels; they interpret directions in the vocabulary space, not the podcasts.<br>
       No edges between shows by design (an edge would read as a relation); trail edges are a show's own path, labelled t−k.
