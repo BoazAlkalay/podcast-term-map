@@ -651,7 +651,7 @@ details.mth > p { padding: 0 0 10px; }
     <p id="aboutWriteup"></p>
   </section>
   <div id="exploreView">
-  <p id="dashIntro">Each section below answers one question. Open the ones you want and close the rest. New here? <a href="#" id="introStory">The tutorial</a> walks through one example. <span class="dall"><button type="button" id="openAll">Open all</button><button type="button" id="closeAll">Close all</button></span><span id="status" role="status">Loading…</span></p>
+  <p id="dashIntro">Each section below answers one question. Open the ones you want and close the rest. New here? <a href="#" id="introStory">The tutorial</a> walks through one example. Most charts have more than one view, and the menu at the top of each chart switches between them. <span class="dall"><button type="button" id="openAll">Open all</button><button type="button" id="closeAll">Close all</button></span><span id="status" role="status">Loading…</span></p>
   <div id="nowBar" aria-label="Now studying"><span class="nl">Now studying</span><span id="nbTerm"></span><span id="nbGroup"></span><span id="nbPer"></span><span id="nbShows"></span><span class="nbHint">Stays at the top as you scroll · up to 4 shows · ← → change the interval</span></div>
   <section class="dsec" id="sec1" aria-labelledby="sech1">
     <button type="button" class="dsechead" id="sech1" data-sec="1" aria-expanded="true" aria-controls="secb1">
@@ -1243,6 +1243,7 @@ details.mth > p { padding: 0 0 10px; }
     if (GROUPS[URLQ.get('g2')]) state.gb = URLQ.get('g2');
     if (URLQ.get('mode') === 'groups') state.mode = 'groups';
     if (URLQ.get('map') === 'centred') state.mapMode = 'centred';
+    if (/^[a-z0-9]+$/.test(URLQ.get('vts') || '')) ['one', 'pair', 'tri', 'ties'].forEach(k => { state.view.ts[k] = URLQ.get('vts'); });
     if (IS_STORY && !qs.some(x => x) && !URLQ.get('g1')) {
       state.a = STORY.a; state.b = STORY.b; state.c = state.d = ''; state.starter = '';
       if (!qp && STORY_P >= 0) state.p = STORY_P;
@@ -1930,6 +1931,7 @@ details.mth > p { padding: 0 0 10px; }
       chip.textContent = 'Compared with: —'; return null; }
     let cur = state.view[panel][k];
     if (!opts.some(o => o[0] === cur)) cur = state.view[panel][k] = opts[0][0];
+    if (panel === 'ts') state.tsNow = cur === opts[0][0] ? '' : cur;
     const l = L();
     if (opts.length === 1) titleEl.innerHTML = `<h2>${esc(opts[0][1](l))}</h2>`;
     else {
@@ -2974,6 +2976,7 @@ details.mth > p { padding: 0 0 10px; }
     else { set('s1', state.a); set('s2', state.b); set('s3', state.c); set('s4', state.d); }
     set('p', periods[state.p] && periods[state.p].start);
     if (state.mapMode === 'centred') set('map', 'centred');
+    if (state.open[5]) set('vts', state.tsNow);
     const op = [1, 2, 3, 4, 5, 6].filter(n => state.open[n]).join('');
     if (op !== '12') set('open', op || '0');
     const s = '?' + q.toString();
@@ -3233,7 +3236,13 @@ details.mth > p { padding: 0 0 10px; }
       body.innerHTML = `<div class="stStep"><h2>Following two shows over time</h2>
         <p class="lead">How different was each host’s language around “${T}” from the other ${who_}shows on the map, period by period? <strong>Higher values on the graph mean further from the group.</strong> The lines show the 90% range, and the shaded period is the one above.</p>
         <div class="stBox"><div id="stTs"></div></div><p class="note" id="stTsNote"></p>
+        <p class="note">We use this view in the tutorial because two lines measured against the same group are easier to read at first. On the dashboard, this chart opens on the distance between the two shows instead, and this view is one of the choices in the menu above it. <a href="#" id="stTsView">Open this view on the dashboard →</a></p>
         ${tech('What the numbers are', 'Each point is a show’s distance from the equal-weight average of the other placed shows in that period (leave-one-out), minus the distance expected from sampling noise alone (two random sets of episodes from one show also differ a little). 90% intervals come from resampling episodes; a hollow dot means the interval reaches 0, so the difference can’t be told apart from chance.')}</div>`;
+      document.getElementById('stTsView').addEventListener('click', e => {
+        e.preventDefault();
+        ['one', 'pair', 'tri', 'ties'].forEach(k => { state.view.ts[k] = 'loo2'; });
+        toExplore('ts');
+      });
       const r = storyLoo(document.getElementById('stTs'));
       if (r) document.getElementById('stTsNote').textContent = r.map(x => `${x.name} sat furthest from the group in ${fmtP(x.hi.p)}. ` +
         (x.z ? `Its range reaches 0 in ${x.z} of its ${x.n} periods.` : `Its range stays above 0 in all ${x.n} periods.`)).join(' ') +
