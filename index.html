@@ -437,6 +437,19 @@ details.mth { border-top: 1px solid var(--border); padding: 2px 0; }
 .rbRow .w { white-space: nowrap; }
 .rbRow .bar { display: block; flex: none; height: 12px; }
 .rbL .bar { border-radius: 5px 0 0 5px; } .rbR .bar { border-radius: 0 5px 5px 0; }
+/* 'Words actually said' (fightin' words): two lists, bar = how sure the gap is (z), counts at the end */
+.fw { max-width: 980px; }
+.fwRead { font-size: 14px; line-height: 1.55; margin: 0 0 12px; max-width: 92ch; }
+.fwCols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.fwCols h4 { margin: 0 0 2px; font-size: 15px; }
+.fwCols .small { margin: 0 0 8px; }
+.fwRow { display: grid; grid-template-columns: minmax(90px, 130px) 1fr 76px; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-radius: 0; padding: 0; margin: 4px 0; font-size: 14px; color: var(--text); text-align: left; }
+.fwRow .w { font-weight: 600; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fwRow .bar { display: block; height: 12px; border-radius: 0 5px 5px 0; }
+.fwRow .n { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.fwRow:hover .w { text-decoration: underline; }
+.fwRow:disabled { cursor: default; }
+.fwRow:disabled:hover .w { text-decoration: none; }
 .rbAxis { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--muted); margin-top: 8px; }
 .rbAxis > div { position: relative; height: 22px; }
 .rbAxis span { position: absolute; top: 3px; font-size: 12px; color: var(--text-2); }
@@ -694,7 +707,7 @@ details.mth > p { padding: 0 0 10px; }
     <div class="ph"><span id="wordsTitle"></span><span class="chip" id="wordsChip"></span>
       <span class="perlab" id="wordsPerLab" hidden>Word comparison period</span><span id="wordsPer" class="seg" role="group" aria-label="Period for this chart" hidden></span></div>
     <div class="wtools" id="wordsTools" hidden><span class="small">Show as</span>
-      <span class="seg" role="group" aria-label="Word chart type"><button type="button" id="wcScatter" aria-pressed="true">Scatterplot</button><button type="button" id="wcBars" aria-pressed="false">Ranked bars</button></span>
+      <span class="seg" role="group" aria-label="Word chart type"><button type="button" id="wcScatter" aria-pressed="true">Scatterplot</button><button type="button" id="wcBars" aria-pressed="false">Ranked bars</button><button type="button" id="wcSaid" aria-pressed="false" hidden>Words actually said</button></span>
       <span class="small" id="wcNote"></span></div>
     <div id="wordsDiff" hidden></div>
     <details class="help"><summary>How to read this</summary><span id="wordsHelp"></span></details>
@@ -961,6 +974,17 @@ details.mth > p { padding: 0 0 10px; }
     if (!HAS_CLOUD || !CLOUD_PERIODS.has(p) || cloudPart(p)) return Promise.resolve(cloudPart(p));
     if (!cloudLoading.has(p)) cloudLoading.set(p, loadData(BASE + `cloud/p${p}.js`).then(() => { cloudLoading.delete(p); return cloudPart(p); }));
     return cloudLoading.get(p);
+  }
+  // Word examples per period (apply_round_dec.py, 2026-11-30): <bundle>/wordex/p<period>.js, every word of the
+  // word charts, loaded when a word is opened. Bundles from that export also carry 'Words actually said' (fw).
+  const WX_PERIODS = new Set(M.wordex_periods || []);
+  const HAS_WXP = !!CHOSEN && WX_PERIODS.size > 0, HAS_FW = HAS_CLOUD && HAS_WXP;
+  const wxLoadingP = new Map();
+  const wxPart = p => (window.WORDEX_PARTS || {})[`${BUNDLE_ID}|${p}`] || null;
+  function loadWxPart(p) {
+    if (!HAS_WXP || !WX_PERIODS.has(p) || wxPart(p)) return Promise.resolve(wxPart(p));
+    if (!wxLoadingP.has(p)) wxLoadingP.set(p, loadData(BASE + `wordex/p${p}.js`).then(() => { wxLoadingP.delete(p); return wxPart(p); }));
+    return wxLoadingP.get(p);
   }
   const cloudRows = (p, key, flip) => {
     const part = cloudPart(p), rows = part && part.c[key];
@@ -1731,7 +1755,14 @@ details.mth > p { padding: 0 0 10px; }
       gcontrast: both(['For each group, the passages that sound most like that group and least like the other.', 'Members\' mentions ranked by projection on ±(μ_GA − μ_GB) from the midpoint.'], NOTE_PAS)
     };
     H.drift2 = H.drift; H.pull2 = H.pull; H.contrast2 = H.contrast;
-    if (state.wChart !== 'bars' && HAS_CLOUD && ['pull', 'pull2', 'pullbc', 'gpull', 'rest', 'rest2'].includes(v)) return [
+    if (state.wChart === 'said' && HAS_FW && ['pull', 'pull2', 'pullbc', 'gpull', 'rest', 'rest2'].includes(v)) return [
+      `The words each side says more often than the other in the passages around '${TERM}', counted in the episodes that qualify this period. ` +
+      `This is the plain word-count comparison; the scatterplot and bars measure closeness in meaning instead, so a word can show up in one view and not the other. ` +
+      `Longer bars mean the gap is less likely to be chance. Counts can be driven by a few episodes, so open a word to read the passages.`,
+      `Weighted log-odds ratio with an informative Dirichlet prior (Monroe, Colaresi & Quinn 2008, Political Analysis 16(4)). Counts y_w = uses of w in the context windows of each side's mentions ` +
+      `(qualifying episodes, lemmatized). Prior α_w = 1000 × w's share of all context words for '${TERM}' on this map (all periods). Bar = z = δ_w / σ_w. ` +
+      `Words with ≥ 5 uses across the two sides and ≥ ${M.settings.vocab_min_count || 50} corpus uses; the term excluded; up to 15 per side with z > 0. Show vs the rest: the other placed shows that period, pooled.`];
+    if (state.wChart === 'scatter' && HAS_CLOUD && ['pull', 'pull2', 'pullbc', 'gpull', 'rest', 'rest2'].includes(v)) return [
       `Each side's language around '${TERM}' is one point in a space of meanings. Each dot is a dictionary word: across is how close it sits to the first side's point, up is how close to the second's. ` +
       `Words on the diagonal are about equally close to both; the further a word sits from the diagonal, the more it marks one side, and its colour shows which. ` +
       `The words are landmarks that help you picture what kind of difference it is (the number above says how big). They are a guide to what to read, not proof: click a word for passages.`,
@@ -2005,7 +2036,7 @@ details.mth > p { padding: 0 0 10px; }
   // x = closeness (cosine) of each word to side A's language, y = to side B's; log scales, so lines of equal
   // ratio run parallel to the diagonal. Colour = the same lean (log2 cos_B / cos_A). Words from cloud/p<period>.js.
   state.wChart = 'scatter';
-  try { if (localStorage.getItem('dashWordChart') === 'bars') state.wChart = 'bars'; } catch (e) {}
+  try { const c = localStorage.getItem('dashWordChart'); if (c === 'bars' || c === 'said') state.wChart = c; } catch (e) {}
   const prefetchCloud = p => { const i = placedPeriods.indexOf(p); [placedPeriods[i - 1], placedPeriods[i + 1]].forEach(q => { if (q !== undefined) loadCloud(q); }); };
   const hexRGB = h => { h = (h || '#888888').replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join('');
     return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
@@ -2013,12 +2044,40 @@ details.mth > p { padding: 0 0 10px; }
   // o: {pullA, pullB, flip, labA, labB, colA, colB, sides, key, p}
   function wordChart(el, o) {
     const bars = () => rankedBars(el, o);
-    if ((state.wChart === 'bars' && !o.scatter) || !HAS_CLOUD || !CLOUD_PERIODS.has(o.p)) return bars();
+    const said = state.wChart === 'said' && !o.scatter && HAS_FW;
+    if ((state.wChart !== 'scatter' && !o.scatter && !said) || !HAS_CLOUD || !CLOUD_PERIODS.has(o.p)) return bars();
     if (!cloudPart(o.p)) { message(el, 'Loading the words…'); loadCloud(o.p).then(part => { if (part) (o.redraw || render)(); }); return; }
+    if (said) { const f = cloudPart(o.p).fw; return f && f[o.key] ? fwChart(el, f[o.key], o) : message(el, 'No word counts are stored for this comparison.'); }
     const rows = cloudRows(o.p, o.key, o.flip);
     if (!rows || !rows.length) return bars();
     prefetchCloud(o.p);
     wordScatter(el, rows, o);
+  }
+  // 'Words actually said': the words each side uses more often near the term (weighted log-odds with an informative
+  // Dirichlet prior, Monroe, Colaresi & Quinn 2008). Bar = z (how sure the gap is); "51 vs 6" = uses on each side.
+  function fwChart(el, f, o) {
+    const A = o.flip ? f.b : f.a, B = o.flip ? f.a : f.b, nA = o.flip ? f.nb : f.na, nB = o.flip ? f.na : f.nb;
+    const cnt = r => o.flip ? [r[3], r[2]] : [r[2], r[3]];
+    const MAX = Math.max(1, ...[...A, ...B].map(r => Math.abs(r[1])));
+    const row = (r, col, own) => { const [x0, y0] = cnt(r), [x, y] = own === 'b' ? [y0, x0] : [x0, y0];
+      return `<button type="button" class="fwRow" data-w="${esc(r[0])}"${o.sides ? '' : ' disabled'} title="z = ${Math.abs(r[1]).toFixed(1)}">` +
+        `<span class="w">${esc(r[0])}</span><span class="bar" style="width:${(Math.abs(r[1]) / MAX * 100).toFixed(1)}%;background:${col}"></span>` +
+        `<span class="n">${x} vs ${y}</span></button>`; };
+    const side = (rows, lab, col, n, own) => `<div><h4 style="color:${col}">${esc(lab)} says more often</h4>` +
+      `<p class="small">${n.toLocaleString()} words in the passages around '${esc(TERM)}'</p>` +
+      (rows.length ? rows.map(r => row(r, col, own)).join('') : '<p class="small">No word stands out on this side.</p>') + '</div>';
+    Plotly.purge(el);
+    el.innerHTML = `<div class="fw"><p class="fwRead">These are the words each side <b>says more often</b> near '${esc(TERM)}', compared with the other. ` +
+      `The scatterplot and bars show which words are <b>closer in meaning</b> to how each side uses the term. This view just counts words. ` +
+      `Longer bars mean the gap is less likely to be chance.</p>` +
+      `<div class="fwCols">${side(A, o.labA, o.colA, nA, 'a')}${side(B, o.labB, o.colB, nB, 'b')}</div>` +
+      `<p class="wsNote">"48 vs 2" = how many times that side used the word near '${esc(TERM)}' this period, then how many times the other side did. ` +
+      `${o.sides ? 'Click a word for passages.' : ''}</p></div>`;
+    if (o.sides) el.querySelectorAll('.fwRow').forEach(b => b.addEventListener('click', () => {
+      state.word = Object.assign({ w: b.dataset.w, p: wp() }, o.sides);
+      state.view.pas[kind()] = 'word';
+      render(); setTab('pas');
+    }));
   }
   // Ranked bars: the strongest words on each side, bars growing outward from a centre line, length = how many
   // times closer the word sits to that side (log scale, 1x at the centre). The two sides are offset so no row reads as a pair.
@@ -2080,7 +2139,7 @@ details.mth > p { padding: 0 0 10px; }
         xanchor: 'right', yanchor: r >= 1 ? 'top' : 'bottom', font: { size: 11, color: css('--muted') } });
     }
     // Passages are stored only for the strongest words on each side (the pull lists); the others are not clickable yet.
-    const hasEx = new Set([...o.pullA, ...o.pullB].map(w => w.word));
+    const hasEx = HAS_WXP ? new Set(pts.map(r => r.w)) : new Set([...o.pullA, ...o.pullB].map(w => w.word));
     const ratioTxt = r => Math.abs(r.lean) < 0.1 ? 'about equally close to both'
       : `${(2 ** Math.abs(r.lean)).toFixed(2)}× closer to ${esc(r.lean < 0 ? o.labA : o.labB)}`;
     const dots = { x: pts.map(r => r.ca), y: pts.map(r => r.cb), mode: 'markers+text', text: pts.map(() => ''),
@@ -2212,7 +2271,9 @@ details.mth > p { padding: 0 0 10px; }
     tools.hidden = !(chartV && HAS_CLOUD);
     document.getElementById('wcScatter').setAttribute('aria-pressed', state.wChart === 'scatter');
     document.getElementById('wcBars').setAttribute('aria-pressed', state.wChart === 'bars');
-    document.getElementById('wcNote').textContent = state.wChart === 'bars' ? 'Bars list the strongest words on each side in order.' : 'Same words and measure as the bars, plus the words in between.';
+    const saidB = document.getElementById('wcSaid'); saidB.hidden = !HAS_FW; saidB.setAttribute('aria-pressed', state.wChart === 'said' && HAS_FW);
+    document.getElementById('wcNote').textContent = state.wChart === 'said' && HAS_FW ? 'Counts of the words each side actually used, not closeness in meaning.'
+      : state.wChart === 'bars' ? 'Bars list the strongest words on each side in order.' : 'Same words and measure as the bars, plus the words in between.';
     // How big the difference is: a number with its range. The words say what kind of difference it is.
     let d = null, what = '';
     const pp = pullPair(v);
@@ -2227,6 +2288,7 @@ details.mth > p { padding: 0 0 10px; }
   }
   document.getElementById('wcScatter').addEventListener('click', () => { state.wChart = 'scatter'; try { localStorage.setItem('dashWordChart', 'scatter'); } catch (e) {} render(); });
   document.getElementById('wcBars').addEventListener('click', () => { state.wChart = 'bars'; try { localStorage.setItem('dashWordChart', 'bars'); } catch (e) {} render(); });
+  document.getElementById('wcSaid').addEventListener('click', () => { state.wChart = 'said'; try { localStorage.setItem('dashWordChart', 'said'); } catch (e) {} render(); });
   function drawWords() {
     const el = document.getElementById('words'), v = setupPanel('words');
     drawWordsPer(v);
@@ -2337,11 +2399,12 @@ details.mth > p { padding: 0 0 10px; }
     el.innerHTML = html;
   }
 
-  function wxList(refs, word) {
+  function wxList(refs, word, texts) {
+    texts = texts || WX.texts;
     const tokRe = new RegExp('(^|\\s)(' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=\\s|$)', 'g');
     const termRe = new RegExp('\\[' + TERM.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\]', 'g');
     return '<ul class="pas">' + refs.map(i => {
-      const [show, ep, date, posn, ctx] = WX.texts[i];
+      const [show, ep, date, posn, ctx] = texts[i];
       const html = esc(ctx).replace(tokRe, '$1<mark class="w">$2</mark>').replace(termRe, `<mark>${esc(TERM)}</mark>`);
       return `<li><div class="meta"><b>${esc(short(show))}</b><span>${date}</span><span>${esc(ep.length > 80 ? ep.slice(0, 80) + '…' : ep)}</span></div>` +
         `<div class="ctx">${html}</div></li>`;
@@ -2353,16 +2416,21 @@ details.mth > p { padding: 0 0 10px; }
       `Word-pull words are picked by meaning, so a side may never say the word itself; then the passages closest to it in meaning are shown instead, labelled as such. A few examples illustrate; they don't show how common a use is.`,
       `Up to ${M.settings.n_word_examples || 3} passages per side, one per episode, whose context window contains '${w.w}', ranked by cosine between the mention's ALC embedding and the word vector. ` +
       `Count = episodes with ≥1 such window / episodes in the cell. If fewer literal uses than the quota, the remainder are the nearest non-literal mentions by the same cosine.`]);
-    if (!WX) { el.innerHTML = '<div class="empty">Loading examples…</div>'; loadWordex(); return; }
+    let src = WX;
+    if (HAS_WXP) {
+      src = wxPart(w.p);
+      if (!src) { el.innerHTML = '<div class="empty">Loading passages for this period…</div>'; loadWxPart(w.p).then(x => { if (x) render(); }); return; }
+    } else if (M.wordex_periods) { el.innerHTML = '<div class="empty">Passages for this word load from the bundle list. Reload the page.</div>'; return; }
+    else if (!WX) { el.innerHTML = '<div class="empty">Loading examples…</div>'; loadWordex(); return; }
     const lab = n => w.kind === 'g' ? n : short(n);
-    const rec = n => WX.ex[`${w.kind}|${n}|${w.p}|${w.w}`];
+    const rec = n => src.ex[`${w.kind}|${n}|${w.p}|${w.w}`];
     const ra = rec(w.a), rb = rec(w.b);
     if (!ra || !rb) { el.innerHTML = '<div class="empty">No examples stored for this word and period.</div>'; return; }
     const pct = r => r.n ? Math.round(100 * r.e / r.n) : 0;
     const side = (n, r) => {
       let inner = '';
-      if (r.l.length) inner += wxList(r.l, w.w);
-      if (r.m.length) inner += `<h4 class="sub">${r.l.length ? 'More passages closest in meaning (without the word)' : `Never uses '${esc(w.w)}' near '${esc(TERM)}' this period. Passages closest in meaning:`}</h4>` + wxList(r.m, w.w);
+      if (r.l.length) inner += wxList(r.l, w.w, src.texts);
+      if (r.m.length) inner += `<h4 class="sub">${r.l.length ? 'More passages closest in meaning (without the word)' : `Never uses '${esc(w.w)}' near '${esc(TERM)}' this period. Passages closest in meaning:`}</h4>` + wxList(r.m, w.w, src.texts);
       if (!inner) inner = '<p class="small">No passages.</p>';
       return col(lab(n), colorOf(n), inner);
     };
