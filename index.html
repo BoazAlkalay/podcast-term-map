@@ -2252,7 +2252,7 @@ details.mth > p { padding: 0 0 10px; }
       `<button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button>` +
       `<button type="button" data-z="fit">Fit</button></div></div>` +
       `<div class="wsKey"><span>Colour:</span><span>closer to ${esc(o.labA)}</span><i class="grad"></i><span>closer to ${esc(o.labB)}</span>` +
-      (o.sides ? '<span>· Outlined dots: click for passages.</span>' : '') + `<span>· Scrolling moves the page. To zoom, hold Ctrl (⌘ on Mac) and scroll, or use the buttons; drag to pan.</span></div>` +
+      (o.sides ? (HAS_WXP ? '<span>· Click any dot for passages.</span>' : '<span>· Outlined dots: click for passages.</span>') : '') + `<span>· Scrolling moves the page. To zoom, hold Ctrl (⌘ on Mac) and scroll, or use the buttons; drag to pan.</span></div>` +
       `<p class="wsNote"><b>This isn’t a word count.</b> A dot’s position shows how close the word is in meaning, and a show may never have said it.</p>`;
     const plot = el.querySelector('.wsPlot');
     const cA = hexRGB(o.colA), cB = hexRGB(o.colB), cM = hexRGB(css('--border'));
@@ -2280,7 +2280,7 @@ details.mth > p { padding: 0 0 10px; }
     const dots = { x: pts.map(r => r.ca), y: pts.map(r => r.cb), mode: 'markers+text', text: pts.map(() => ''),
       textposition: pts.map(r => r.lean <= 0 ? 'middle right' : 'middle left'), textfont: { size: 12, color: css('--text') },
       cliponaxis: false, showlegend: false,
-      marker: { size: 9, color: pts.map(colour), line: { color: pts.map(r => o.sides && hasEx.has(r.w) ? css('--text') : css('--surface')), width: pts.map(r => o.sides && hasEx.has(r.w) ? 1.5 : 1) } },
+      marker: { size: 9, color: pts.map(colour), line: { color: pts.map(r => o.sides && !HAS_WXP && hasEx.has(r.w) ? css('--text') : css('--surface')), width: pts.map(r => o.sides && !HAS_WXP && hasEx.has(r.w) ? 1.5 : 1) } },
       hovertemplate: pts.map(r => `<b>${esc(r.w)}</b><br>${ratioTxt(r)}<br>closeness: ${esc(o.labA)} ${r.ca.toFixed(2)}, ${esc(o.labB)} ${r.cb.toFixed(2)}` +
         (o.sides ? (hasEx.has(r.w) ? '<br><i>Click to see how each side uses it</i>' : '<br><i>Passages not stored for this word yet</i>') : '') + '<extra></extra>') };
     const W = plot.clientWidth || el.clientWidth || 700, H = Math.min(640, Math.max(420, W * 0.75));
