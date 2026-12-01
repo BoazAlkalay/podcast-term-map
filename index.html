@@ -298,6 +298,12 @@ input[type=range] { width: 100%; }
 .axw { display: block; font-size: 12px; font-weight: 400; color: var(--muted); text-align: center; }
 .axl { cursor: pointer; } .axl:hover { color: var(--text); text-decoration: underline dotted; }
 .aibadge { font-size: 10px; border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; margin: 0 3px; color: var(--muted); }
+.fitrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 8px; font-size: 13px; line-height: 1.45; }
+.fitpill { font-size: 12px; padding: 2px 10px; border-radius: 6px; white-space: nowrap; }
+.fit-low { background: #FAEEDA; color: #854F0B; } .fit-fair { background: #F1EFE8; color: #5F5E5A; } .fit-good { background: #EAF3DE; color: #3B6D11; }
+.fitnote { color: var(--muted); }
+.fitbtn { font-size: 12px; padding: 2px 10px; border: 1px solid #BA7517; color: #854F0B; background: #fff; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.fitbtn:hover { background: #FAEEDA; }
 #pop ol.ax { margin: 2px 0 8px; padding-left: 26px; columns: 2; column-gap: 24px; } #pop ol.ax li { margin: 0; break-inside: avoid; }
 #pop:has(ol.ax) { max-width: 420px; }
 #axL { left: 0; top: 50%; transform: translateY(-50%); }
@@ -711,6 +717,7 @@ details.mth > p { padding: 0 0 10px; }
   <div id="mapPanel">
     <div class="maphead">
       <h2 id="mapTitle">Which shows use similar vocabulary?</h2>
+      <div id="fitBadge"></div>
       <div id="kpis"></div>
     </div>
     <div class="ph maptools">
@@ -974,8 +981,34 @@ details.mth > p { padding: 0 0 10px; }
   // AI-interpreted axis labels (label_axes.py): optional file next to the bundle.
   if (CHOSEN) await loadData(BASE + 'axislabels.js');
   const AX_AI = window.AXISLABELS && window.AXISLABELS.maps ? window.AXISLABELS : null;
+  // Map fit (share of variation the 2-D picture keeps): low < 40%, fair 40-60%, good 60%+.
+  // On low-fit maps AI edge labels are off unless the reader turns them on (remembered in this browser).
+  const FIT_LOW = 0.40, FIT_GOOD = 0.60;
+  const shareOf = mk => mk === 'centred' ? M.map_share_centred : M.map_share;
+  const lowFit = mk => { const s = shareOf(mk); return typeof s === 'number' && s < FIT_LOW; };
+  let AI_LOWFIT = false; try { AI_LOWFIT = localStorage.getItem('aiLowFit') === '1'; } catch (e) {}
+  const mkOfAi = ai => AX_AI && AX_AI.maps && ai === AX_AI.maps.centred ? 'centred' : 'overall';
   // v3 labels mark axes with no readable contrast; their ends then show words only.
-  const axAiOk = (ai, k) => !!(ai && ai[k] && ai[k].contrast !== 'none');
+  const axAiOk = (ai, k) => !!(ai && ai[k] && ai[k].contrast !== 'none') && (AI_LOWFIT || !lowFit(mkOfAi(ai)));
+  function fitHtml(mk, withAi) {
+    const s = shareOf(mk); if (typeof s !== 'number') return '';
+    const pc = Math.round(s * 100), band = s < FIT_LOW ? 'low' : s < FIT_GOOD ? 'fair' : 'good';
+    const txt = {
+      low: 'This picture keeps less than 40% of the differences between shows. Treat it as a rough sketch and use the numbers in sections 4 and 5 for distances.',
+      fair: 'This picture keeps part of the differences between shows. The numbers in sections 4 and 5 are exact.',
+      good: 'This picture keeps most of the differences between shows, but the numbers in sections 4 and 5 are still exact.' }[band];
+    const btn = withAi && band === 'low' && AX_AI
+      ? `<button type="button" class="fitbtn" data-aifit="1">${AI_LOWFIT ? 'Hide AI labels' : 'Show AI labels anyway'}</button>` +
+        `<span class="fitnote">${AI_LOWFIT ? 'AI labels are on, although this map keeps little of the data.' : 'AI labels are hidden on low-fit maps, so the edges show the words.'}</span>` : '';
+    return `<div class="fitrow"><span class="fitpill fit-${band}">Map fit: ${band} · ${pc}% shown</span><span class="fitnote">${txt}</span>${btn}</div>`;
+  }
+  function setAiLowFit(v) {
+    AI_LOWFIT = v; try { localStorage.setItem('aiLowFit', v ? '1' : '0'); } catch (e) {}
+    const pp = document.getElementById('pop'); if (pp) pp.hidden = true;
+    try { drawMapExtras(); } catch (e) {}
+    const st = document.getElementById('stChaps'); if (st && st.offsetParent) try { drawStory(); } catch (e) {}
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-aifit]'); if (b) { e.preventDefault(); setAiLowFit(!AI_LOWFIT); } });
   // Key under the map: each axis as one contrast, the reading rule, and the overlap note (prompt v3).
   function axisKeyHtml(mk, useAi, openMore) {
     const lab = MAP_AXES[mk]; if (!lab || lab.length < 2) return '';
@@ -1658,6 +1691,7 @@ details.mth > p { padding: 0 0 10px; }
         set('axB', end(1, 'neg', '↓ '), tt);
       } else ['axL', 'axR', 'axT', 'axB'].forEach(id => set(id, ''));
       const share = state.mapMode === 'centred' ? M.map_share_centred : M.map_share;
+      document.getElementById('fitBadge').innerHTML = fitHtml(state.mapMode === 'centred' ? 'centred' : 'overall', state.axLab === 'ai');
       note.innerHTML = axisKeyHtml(state.mapMode === 'centred' ? 'centred' : 'overall', state.axLab === 'ai');
     }
     const sh = SHIFTS.find(x => x.period === state.p);
@@ -2624,7 +2658,9 @@ details.mth > p { padding: 0 0 10px; }
     // The words are the evidence, so they come first; the AI reading is a second layer under them.
     let html = `<h3>Words at the ${dirName[side]} edge<button type="button" aria-label="Close">×</button></h3>` +
       `<p class="small">Closest first${lab[side + '_r'] ? '; × = how much closer to this end than to the other' : ''}.</p>${list(side)}`;
-    if (ai && ai[side]) html += `<div class="airead"><p><b>AI reading of these word cues:</b> ${esc(ai[side].label)}<span class="aibadge">AI</span>${ai[side].weak ? ' <span class="small">(rests on few of these words: read it with care)</span>' : ''}${(ai[side].basis || []).length ? `<br><span class="small">Based on: ${ai[side].basis.map(esc).join(', ')}</span>` : ''}` +
+    if (ai && ai[side] && lowFit(mk) && !AI_LOWFIT) html += `<div class="airead"><p class="small">AI labels are hidden on this map because it keeps only ${Math.round(shareOf(mk) * 100)}% of the differences between shows, so a confident label could mislead.</p>` +
+      `<p><button type="button" class="fitbtn" data-aifit="1">Show AI labels anyway</button></p></div>`;
+    else if (ai && ai[side]) html += `<div class="airead"><p><b>AI reading of these word cues:</b> ${esc(ai[side].label)}<span class="aibadge">AI</span>${ai[side].weak ? ' <span class="small">(rests on few of these words: read it with care)</span>' : ''}${(ai[side].basis || []).length ? `<br><span class="small">Based on: ${ai[side].basis.map(esc).join(', ')}</span>` : ''}` +
       ` <span class="small">(opposite end: ${esc(ai[other] ? ai[other].label : '?')})</span></p>` +
       `<p class="small">A model's interpretation of the words above, meant to help you read the axis.</p>` +
       (/^v3/.test(AX_AI.prompt_version || '') ? (() => {
@@ -2635,6 +2671,7 @@ details.mth > p { padding: 0 0 10px; }
       })() : '') +
       (ai.why ? `<p class="small"><b>Model's reason:</b> ${esc(ai.why)}</p>` : '') +
       `<p class="small">${esc(AX_AI.model || '')}${AX_AI.created ? ', ' + esc(AX_AI.created.slice(0, 10)) : ''}${AX_AI.prompt_version ? ', prompt ' + esc(AX_AI.prompt_version) : ''}; details in Methods.</p></div>`;
+    if (ai && ai[side] && lowFit(mk) && AI_LOWFIT) html += '<p><button type="button" class="fitbtn" data-aifit="1">Hide AI labels</button></p>';
     html += `<p><b>Words at the opposite edge</b></p>${list(other)}` +
       `<p class="small">These words show which way the axis points among the ways shows use '${esc(TERM)}'. The map only captures part of the variation.</p>`;
     openPop(ev, html);
@@ -2794,7 +2831,7 @@ details.mth > p { padding: 0 0 10px; }
     document.getElementById('kpis').innerHTML = tile(solid, 'shows on the map', `of ${HOSTS.length} in ${esc(grp)}`) +
       (thin ? tile(thin, 'faded dots', 'few episodes (rough): 3 to 7') : '') +
       tile(epTot[p] || 0, 'episodes counted', `mention '${esc(TERM)}' ${M.settings.min_mentions}+ times`) +
-      (state.mapMode !== 'anchored' && share !== null && share !== undefined ? tile(Math.round(share * 100) + '%', 'of the variation shown', 'a rough guide: hover for why',
+      (false && share !== null && share !== undefined ? tile(Math.round(share * 100) + '%', 'of the variation shown', 'a rough guide: hover for why',
         `The map flattens many dimensions into two and keeps about ${Math.round(share * 100)}% of the differences between shows. Use it to spot shows worth a closer look; the sections below use the full data.`) : '') +
       `<p class="kpinote">${/^\d{4}-\d\d-\d\d$/.test(M.snapshot) ? `Data through ${fmtD(M.snapshot)}. ` : ''}Each dot is a show with enough episodes in this period. ${unplaced > 0 ? `The other ${unplaced} had too few (0 to 2) to be placed.` : 'Every show in this group is placed.'}${solid < 5 ? ` <b class="kpiwarn">Only ${solid} show${solid === 1 ? ' is' : 's are'} on the map this period, so comparisons are thin. Earlier periods often have fewer shows because many feeds start later.</b>` : ''}</p>`;
     const q = MODE_Q[state.mapMode] || MODE_Q.overall;
@@ -3223,10 +3260,11 @@ details.mth > p { padding: 0 0 10px; }
     } else if (stStep === 3) {
       body.innerHTML = `<div class="stStep"><h2>Every show on one map</h2>
         <p class="lead">Each dot represents one ${who_}show in ${esc(fmtP(P))}. Shows whose language around “${T}” is similar, on average, appear in closer proximity to each other. However, <strong>two dots can be in very close proximity and still disagree completely.</strong> Close proximity only suggests that similar vocabulary appears.</p>
-        <div class="stBox"><div id="stMap1"></div></div>
+        <div class="stBox"><div id="stMap1"></div></div><div id="stFit"></div>
         <p class="note">The two coloured dots are the hosts from the last step. Each end of an axis gets a short label written by an AI model from the words at that end, and the words are always shown with it. Hover over a label to see all of its words and the model’s reasoning.</p>
         ${tech('How the map is drawn', `Distances between show-period vectors are corrected for sampling noise, then laid out in two dimensions (classical multidimensional scaling, one layout for all periods). Two dimensions keep only part of the variation (${Math.round((M.map_share || 0) * 100)}% for this map), so exact distances are in the charts, not read off the map. Axis labels come from an AI model (Claude) given up to 25 words at each end of an axis; it is told to ignore names and dates, and a label resting on fewer than 4 of those words is marked weak.`)}</div>`;
       storyMap(document.getElementById('stMap1'), false);
+      document.getElementById('stFit').innerHTML = fitHtml('overall', !!AX_AI);
     } else if (stStep === 4) {
       body.innerHTML = `<div class="stStep"><h2>Dots move from period to period</h2>
         <p class="lead" id="stMoveText">Each show leaves a trail of its earlier positions.</p>
