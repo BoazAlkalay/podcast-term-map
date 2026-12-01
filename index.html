@@ -179,6 +179,9 @@ input[type=range] { width: 100%; }
 .axKey .k { color: var(--muted); font-weight: 600; }
 .axKey .w { color: var(--muted); }
 .axKey p { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
+.axKey details.axMore { margin-top: 4px; font-size: 13px; }
+.axKey details.axMore > summary { cursor: pointer; color: var(--text-2); font-weight: 600; }
+.axKey .axFlag { font-weight: 400; color: var(--muted); }
 .axKey .ov { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--a); background: var(--bg); font-size: 13px; color: var(--text-2); }
 #ts { height: 420px; width: 100%; overflow: auto; }
 #words { width: 100%; overflow: visible; }   /* the word chart sets its own height; no inner scrollbar */
@@ -820,16 +823,16 @@ details.mth > p { padding: 0 0 10px; }
   // v3 labels mark axes with no readable contrast; their ends then show words only.
   const axAiOk = (ai, k) => !!(ai && ai[k] && ai[k].contrast !== 'none');
   // Key under the map: each axis as one contrast, the reading rule, and the overlap note (prompt v3).
-  function axisKeyHtml(mk, useAi) {
+  function axisKeyHtml(mk, useAi, openMore) {
     const lab = MAP_AXES[mk]; if (!lab || lab.length < 2) return '';
     const ai = useAi && AX_AI && AX_AI.maps && AX_AI.maps[mk];
     const endTxt = (k, side) => axAiOk(ai, k) && ai[k][side] && ai[k][side].label ? esc(ai[k][side].label)
       : `<span class="w">${(lab[k][side] || []).slice(0, 3).map(esc).join(', ')}</span>`;
     const ov = useAi && AX_AI && AX_AI.notes && AX_AI.notes[mk] && AX_AI.notes[mk].overlap;
-    return `<div class="axKey"><div class="r"><span class="k">Left ↔ right</span><span>${endTxt(0, 'neg')} ↔ ${endTxt(0, 'pos')}</span></div>` +
+    return (`<div class="axKey"><div class="r"><span class="k">Left ↔ right</span><span>${endTxt(0, 'neg')} ↔ ${endTxt(0, 'pos')}</span></div>` +
       `<div class="r"><span class="k">Down ↔ up</span><span>${endTxt(1, 'neg')} ↔ ${endTxt(1, 'pos')}</span></div>` +
-      `<p>Each axis contrasts two kinds of talk, and left–right and down–up are separate contrasts. Shows toward one end talk about the term more like the words at that end and less like the words at the other. The ends aren’t opposite opinions, and they aren’t points on a scale.${useAi && AX_AI && /^v3/.test(AX_AI.prompt_version || '') ? ' The four AI labels were written together, so each end is named against its opposite and the two axes don’t repeat each other.' : ''}</p>` +
-      (ov ? `<div class="ov">${esc(ov)} Open an edge label to compare its words.</div>` : '') + `</div>`;
+      `<details class="axMore"${openMore ? ' open' : ''}><summary>How to read the axes${'${OVFLAG}'}</summary><p>Each axis contrasts two kinds of talk, and left–right and down–up are separate contrasts. Shows toward one end talk about the term more like the words at that end and less like the words at the other. The ends aren’t opposite opinions, and they aren’t points on a scale.${useAi && AX_AI && /^v3/.test(AX_AI.prompt_version || '') ? ' The four AI labels were written together, so each end is named against its opposite and the two axes don’t repeat each other.' : ''}</p>` +
+      (ov ? `<div class="ov">${esc(ov)} Open an edge label to compare its words.</div>` : '') + `</details></div>`).replace('${OVFLAG}', ov ? ' <span class="axFlag">· the two axes share a theme</span>' : '');
   }
   const PAS_SRC = CHOSEN ? BASE + 'passages.js' : DATA + 'passages_latest.js';
   const WX_SRC = CHOSEN ? BASE + 'wordex.js' : DATA + 'wordex_latest.js';
@@ -2869,7 +2872,7 @@ details.mth > p { padding: 0 0 10px; }
       [end(1, 'pos', '↑ '), 'top:6px;left:50%;transform:translateX(-50%);text-align:center', 'axT'], [end(1, 'neg', '↓ '), 'bottom:6px;left:50%;transform:translateX(-50%);text-align:center', 'axB']];
     const axHtml = ax.filter(a => a[0]).map(a => `<button type="button" class="stAx" data-ax="${a[2]}"${narrow ? '' : ` style="${a[1]}"`}>${a[0]}</button>`).join('');
     // On narrow screens the edge labels would cover the dots, so they go in a list under the map.
-    el.innerHTML = `<div class="stMapIn" style="height:${H}px">${svg}${narrow ? '' : axHtml}</div>` + (narrow && axHtml ? `<div class="stAxList">${axHtml}</div>` : '') + (withTrails ? '' : axisKeyHtml('overall', true));
+    el.innerHTML = `<div class="stMapIn" style="height:${H}px">${svg}${narrow ? '' : axHtml}</div>` + (narrow && axHtml ? `<div class="stAxList">${axHtml}</div>` : '') + (withTrails ? '' : axisKeyHtml('overall', true, true));
     // Live tooltip: hovering (or clicking) an edge label opens the same popup as the dashboard map: words, AI label, model's reason.
     el.querySelectorAll('.stAx').forEach(b => {
       const show = ev => axisPop(ev, b.dataset.ax, 'overall');
