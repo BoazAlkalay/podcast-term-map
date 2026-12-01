@@ -1421,7 +1421,17 @@ details.mth > p { padding: 0 0 10px; }
   for (const sel of [axXSel, axYSel]) for (const [a, i] of okAxes) sel.add(new Option(a.name, i));
   if (okAxes.length < 2) mapModeSel.querySelector('option[value="anchored"]').disabled = true;
   else { state.axX = okAxes[0][1]; state.axY = okAxes[1][1]; }
-  if (!MAP_AXES.centred) mapModeSel.querySelector('option[value="centred"]').disabled = true;
+  // The relative-to-the-group map needs enough placed shows across periods; with very few (small groups)
+  // the fit is degenerate (one period, collapsed or exploding coordinates), so the option is turned off.
+  const CENTRED_PTS = NODES.filter(n => n.cx !== null && n.cx !== undefined && isFinite(n.cx) && isFinite(n.cy));
+  const CENTRED_PERIODS = new Set(CENTRED_PTS.map(n => n.period)).size;
+  const CENTRED_OK = !!MAP_AXES.centred && CENTRED_PTS.length >= 12 && CENTRED_PERIODS >= 3 &&
+    CENTRED_PTS.every(n => Math.abs(n.cx) < 50 && Math.abs(n.cy) < 50);
+  if (!CENTRED_OK) {
+    const opt = mapModeSel.querySelector('option[value="centred"]');
+    opt.disabled = true; opt.textContent += ' (too few shows in this group)';
+    if (state.mapMode === 'centred') state.mapMode = 'overall';
+  }
   mapModeSel.addEventListener('change', () => { state.mapMode = mapModeSel.value; fitted = false; render(); });
   document.getElementById('trailSel').addEventListener('change', e => { state.trail = e.target.value; render(); });
   document.getElementById('trailSel').value = state.trail;
