@@ -680,6 +680,8 @@ details.pair2[open], details.ctl-more[open], #dispSet[open], #thinBox[open] { bo
 details.pair2[open] > summary, details.ctl-more[open] > summary, #dispSet[open] > summary, #thinBox[open] > summary { display: flex; justify-content: space-between;
   margin: 0 -12px 10px; border: 0; border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; padding: 7px 12px; }
 details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #dispSet[open] > summary::after, #thinBox[open] > summary::after { content: "▴"; }
+/* ribbon menus */
+#nowBar select.nbData { font-weight: 700; }
 </style>
 </head>
 <body>
@@ -3087,8 +3089,16 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
   }
   // "Now studying": the term, group, interval and the shows (or groups), each show swappable from here.
   function drawNowBar() {
-    document.getElementById('nbTerm').innerHTML = `<b>'${esc(TERM)}'</b>`;
-    document.getElementById('nbGroup').textContent = M.host_group;
+    // ribbon menus (2026-12-03): term and group mirror section 1's menus when they offer a choice.
+    const mirror = (boxId, srcId, label, plain) => {
+      const box = document.getElementById(boxId), src = document.getElementById(srcId);
+      if (!src || src.hidden || src.options.length < 2) { box.innerHTML = plain; return; }
+      box.innerHTML = `<select class="nbData" aria-label="${label}">${[...src.options].map(o =>
+        `<option value="${esc(o.value)}"${o.value === src.value ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select>`;
+      box.querySelector('select').addEventListener('change', ev => { src.value = ev.target.value; src.dispatchEvent(new Event('change')); });
+    };
+    mirror('nbTerm', 'termSel', 'Term', `<b>'${esc(TERM)}'</b>`);
+    mirror('nbGroup', 'hostsSel', 'Group of shows', esc(M.host_group));
     document.getElementById('nbPer').textContent = fmtP(state.p);
     const box = document.getElementById('nbShows');
     const mark = c => `style="border: 2px solid ${c}"`;   // polish pass (2026-12-03): full border, no stripe
