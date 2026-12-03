@@ -630,6 +630,14 @@ details.help, .axKey p, #stripKey, #partial, #inclBanner, #legend, #pop, #tip, .
 h1, .dtitle, .stStep h2, .maphead h2, .panel h2 { font-family: "Source Serif 4", Georgia, serif; letter-spacing: 0; }
 h1 { font-size: 30px; }
 .dtitle { font-size: 21px; font-weight: 600; }
+/* E1 takeaway line and letter badges (2026-12-03) */
+#takeaway { display: flex; gap: 14px; align-items: baseline; margin: 10px 0 4px; padding: 12px 16px; background: var(--surface);
+  border: 1px solid var(--border); border-top: 3px solid var(--text); border-radius: 8px; }
+#takeaway:empty { display: none; }
+#takeaway .tkl { flex: none; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+#takeaway .tkt { font-family: "Source Serif 4", Georgia, serif; font-size: 19px; line-height: 1.4; }
+.nbL { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+  color: #fff; font-size: 12px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -676,6 +684,7 @@ h1 { font-size: 30px; }
   <div id="exploreView">
   <p id="dashIntro">Each section below answers one question. Open the ones you want and close the rest. New here? <a href="#" id="introStory">The tutorial</a> walks through one example. Most charts have more than one view, and the menu at the top of each chart switches between them. <span class="dall"><button type="button" id="openAll">Open all</button><button type="button" id="closeAll">Close all</button></span><span id="status" role="status">Loading…</span></p>
   <div id="nowBar" aria-label="Now studying"><span class="nl">Now studying</span><span id="nbTerm"></span><span id="nbGroup"></span><span id="nbPer"></span><span id="nbShows"></span></div>
+  <p id="takeaway" aria-live="polite"></p>
   <section class="dsec" id="sec1" aria-labelledby="sech1">
     <button type="button" class="dsechead" id="sech1" data-sec="1" aria-expanded="true" aria-controls="secb1">
       <span class="dnum">1</span><span class="dtx"><span class="dtitle" id="sect1">Choose a term and a group of shows</span><span class="dwhy">The word to follow and which shows to compare.</span><span class="dsum" id="sums1"></span></span><span class="darr" aria-hidden="true"></span></button>
@@ -1774,8 +1783,9 @@ h1 { font-size: 30px; }
         if (memA.has(n.show)) cls.push('gA', 'sel');
         if (memB.has(n.show)) cls.push('gB', 'sel');
       }
-      const full = short(n.show) + (n.tier === 'mid' ? ` (n=${n.n})` : isThin(n) ? ` (n=${n.n}, rough)` : '');
-      const long = n.show + (n.tier === 'mid' ? ` (n=${n.n})` : isThin(n) ? ` (n=${n.n}, rough)` : '');
+      const lt = state.mode !== 'shows' ? '' : n.show === state.a ? 'A · ' : n.show === state.b ? 'B · ' : (n.show === state.c && t2) ? 'C · ' : '';
+      const full = lt + short(n.show) + (n.tier === 'mid' ? ` (n=${n.n})` : isThin(n) ? ` (n=${n.n}, rough)` : '');
+      const long = lt + n.show + (n.tier === 'mid' ? ` (n=${n.n})` : isThin(n) ? ` (n=${n.n}, rough)` : '');
       return { group: 'nodes', data: { id: n.show, label: full, full, long, n: n.n }, position: pos(n), classes: cls.join(' ') };
     });
     // Trails: each selected show's positions in every period, in time order.
@@ -2881,7 +2891,35 @@ h1 { font-size: 30px; }
   // ── reading aids: context line, map-type question, selection prompt, pair summary ──
   const yr = p => periods[p].end.slice(0, 4);
   const nm = s => state.mode === 'groups' ? s : short(s);          // groups keep their full names
-  const dot = (s, c) => `<b style="color:${c}">${esc(nm(s))}</b>`;
+  const letterOf = s => state.mode === 'groups' ? (s === state.ga ? 'A' : s === state.gb ? 'B' : '')
+    : (s === state.a ? 'A' : s === state.b ? 'B' : s === state.c ? 'C' : '');
+  const dot = (s, c) => `<b style="color:${c}">${letterOf(s) ? letterOf(s) + ' · ' : ''}${esc(nm(s))}</b>`;
+  // E1 (2026-12-03): one plain sentence on what this period shows, from the same numbers as the charts.
+  function drawTakeaway() {
+    const el = document.getElementById('takeaway'), p = state.p, k = kind(), t = `'${esc(TERM)}'`;
+    const list3 = ws => (ws || []).slice(0, 3).map(w => `<b>${esc(w)}</b>`).join(', ');
+    let out = '';
+    const pairLine = (a, b, e, list, unit) => {
+      const rank = 1 + list.filter(x => x.period === p && x.dist > e.dist).length, total = list.filter(x => x.period === p).length;
+      const where = rank <= 5 || total < 20 ? `the ${ord(rank)}most different of the ${total} ${unit} pairs this period`
+        : `more different than about ${Math.floor(100 * (total - rank) / (total - 1))}% of the ${total} ${unit} pairs this period`;
+      return e.lo > 1e-9
+        ? `${dot(a, colorOf(a))} and ${dot(b, colorOf(b))} use measurably different words around ${t}: ${where}.`
+        : `${dot(a, colorOf(a))} and ${dot(b, colorOf(b))} can't be told apart around ${t} this period; the difference is within ordinary variation.`;
+    };
+    if (k === 'pair' || k === 'tri' || k === 'ties') { const e = edgeFor(state.a, state.b, p); if (e) out = pairLine(state.a, state.b, e, EDGES, 'show'); }
+    else if (k === 'gpair') { const e = gedgeFor(state.ga, state.gb, p); if (e) out = pairLine(state.ga, state.gb, e, GEDGES, 'group'); }
+    if (!out) {
+      const here = NODES.filter(n => n.period === p && !isThin(n) && n.dist !== null && n.dist !== undefined);
+      const far = here.reduce((m, n) => (!m || n.dist > m.dist) ? n : m, null);
+      if (far) out = far.lo > 1e-9
+        ? `Of the ${here.length} shows on the map, <b>${esc(short(far.show))}</b> talks about ${t} least like the rest of the group this period.`
+        : `This period, none of the ${here.length} shows on the map stands clearly apart from the rest in how it talks about ${t}.`;
+    }
+    const sh = SHIFTS.find(x => x.period === p);
+    if (sh && sh.lo > 1e-9) out += ` Since the previous period, the shows' shared wording moved toward ${list3((sh.toward || []).map(w => w.word || w))}.`;
+    el.innerHTML = out ? `<span class="tkl">This period</span><span class="tkt">${out}</span>` : '';
+  }
   const MODE_Q = {
     overall: ['Which shows use similar vocabulary?', `Each dot is one show. The closer two dots are, the more alike their words around '${TERM}'. Closeness isn't agreement. Each edge label describes the words that set that side apart from the opposite side. The map is a flat picture of many dimensions, so for exact differences trust the numbers in sections 4 and 5 over distances on the map.`],
     centred: ['Which shows moved differently from the rest?', `Each dot is one show, measured from the group's average that period. That removes what all the shows did together (often the news cycle, but not always). Dots far from the centre differ most from the group that period; trails show how a show moved compared with the group. The map is a flat picture of many dimensions, so for exact differences trust the numbers in sections 4 and 5 over distances on the map.`],
@@ -2988,8 +3026,9 @@ h1 { font-size: 30px; }
       const onMap = new Set(NODES.filter(n => n.period === state.p).map(n => n.show));
       const opts = (cur, first) => first + shows.map(s => `<option value="${esc(s)}"${s === cur ? ' selected' : ''}>${esc(short(s))}${onMap.has(s) ? '' : ' (not on the map now)'}</option>`).join('');
       const restOn = !state.b && state.view.words.one === 'rest';
-      let h = `<select data-k="a" aria-label="Show A" ${mark(css('--a'))}>${opts(state.a, '<option value="">(choose a show)</option>')}</select>`;
-      if (state.a) h += `<span class="vs">vs</span><select data-k="b" aria-label="Show B" ${state.b ? mark(css('--b')) : ''}>` +
+      const badge = (L, c) => `<span class="nbL" style="background:${c}" aria-hidden="true">${L}</span>`;
+      let h = badge('A', css('--a')) + `<select data-k="a" aria-label="Show A" ${mark(css('--a'))}>${opts(state.a, '<option value="">(choose a show)</option>')}</select>`;
+      if (state.a) h += `<span class="vs">vs</span>${state.b ? badge('B', css('--b')) : ''}<select data-k="b" aria-label="Show B" ${state.b ? mark(css('--b')) : ''}>` +
         opts(state.b, `<option value=""${!state.b && !restOn ? ' selected' : ''}>None</option><option value="__rest"${restOn ? ' selected' : ''}>The other shows on the map</option>`) + '</select>';
       if (state.b) for (const k of ['c', 'd']) if (state[k])
         h += `<select data-k="${k}" aria-label="Show ${k.toUpperCase()}" ${mark(colorOf(state[k]))}>${opts(state[k], '')}</select><button type="button" class="xbtn" data-x="${k}" aria-label="Remove ${esc(short(state[k]))}">×</button>`;
@@ -3060,7 +3099,7 @@ h1 { font-size: 30px; }
     }
     if (state.open[3] && !mapVisible) { cy.resize(); fitted = false; }
     mapVisible = !!state.open[3];
-    drawThin(); if (mapVisible) drawMap(); drawContext(); drawPairSum(); drawNowBar(); drawSums();
+    drawThin(); if (mapVisible) drawMap(); drawContext(); drawPairSum(); drawNowBar(); drawTakeaway(); drawSums();
     // Only open sections are drawn (charts in hidden sections would get zero width).
     if (state.open[4]) drawWords();
     if (state.open[5]) drawTs();
