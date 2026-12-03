@@ -639,6 +639,17 @@ h1 { font-size: 30px; }
 .nbL { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
   color: #fff; font-size: 12px; font-weight: 700; }
 #wordsDiff .lab { font-size: 14px; text-transform: none; letter-spacing: 0; }
+/* band v2: range bar in section 4 */
+.pairkpi { min-width: 210px; }
+.rbar { position: relative; display: block; height: 14px; margin: 10px 0 4px; background: var(--border); border-radius: 7px; }
+.rbar .rb-rng { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--text) 30%, var(--border)); border-radius: 7px; }
+.rbar .rb-est { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--text); }
+.rbar .rb-typ { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-2); }
+.rbar .rb-prev { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid var(--text-2); background: var(--surface); box-sizing: border-box; }
+.rbkey { display: block; font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.rbkey i { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.rbkey .kt { width: 2px; height: 12px; background: var(--text-2); }
+.rbkey .kp { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text-2); box-sizing: border-box; }
 </style>
 </head>
 <body>
@@ -1845,7 +1856,7 @@ h1 { font-size: 30px; }
     // period shown (plus selected trails); "Show all periods" shows the whole frame.
     const selEls = cy.nodes('.sel').union(cy.nodes('.ghost')).union(cy.edges('.trail'));
     zoomSel.querySelector('option[value="sel"]').disabled = !cy.nodes('.sel').length;
-    const fitKey = `${state.p}|${state.zoomAll}|${state.zoomSel}|${sel.join(',')}|${state.ga}|${state.gb}|${state.trail}|${box.clientWidth}|${frameKey}`;
+    const fitKey = `${state.zoomAll}|${state.zoomSel}|${sel.join(',')}|${state.ga}|${state.gb}|${state.trail}|${box.clientWidth}|${frameKey}`;
     if (!fitted || fitKey !== lastFit) {
       if (state.zoomSel && selEls.length) {
         cy.fit(selEls, 60);
@@ -2899,6 +2910,18 @@ h1 { font-size: 30px; }
   const letterOf = s => state.mode === 'groups' ? (s === state.ga ? 'A' : s === state.gb ? 'B' : '')
     : (s === state.a ? 'A' : s === state.b ? 'B' : s === state.c ? 'C' : '');
   const dot = (s, c) => `<b style="color:${c}">${letterOf(s) ? letterOf(s) + ' · ' : ''}${esc(nm(s))}</b>`;
+  // Range bar for the pair number: 0 at the left, 90% range shaded, dot = estimate,
+  // tick = typical pair this period, hollow ring = this pair last period.
+  function rangeBar(k) {
+    if (k.lo === undefined) return '';
+    const top = Math.max(k.hi, k.typ || 0, k.prev || 0, 0.05) * 1.12, x = v => `${Math.max(0, Math.min(100, 100 * v / top)).toFixed(1)}%`;
+    const f = v => v.toFixed(2);
+    return `<span class="rbar" aria-hidden="true"><span class="rb-rng" style="left:${x(k.lo)};width:calc(${x(k.hi)} - ${x(k.lo)})"></span>` +
+      (k.typ !== null ? `<span class="rb-typ" style="left:${x(k.typ)}"></span>` : '') +
+      (k.prev !== null ? `<span class="rb-prev" style="left:${x(k.prev)}"></span>` : '') +
+      `<span class="rb-est" style="left:${x(k.n)}"></span></span>` +
+      `<span class="rbkey">90% range ${f(k.lo)}–${f(k.hi)}${k.typ !== null ? ` · <i class="kt"></i>typical pair ${f(k.typ)}` : ''}${k.prev !== null ? ` · <i class="kp"></i>last period ${f(k.prev)}` : ''}</span>`;
+  }
   // E1 (2026-12-03): one plain sentence on what this period shows, from the same numbers as the charts.
   function drawTakeaway() {
     const el = document.getElementById('takeaway'), p = state.p, k = kind(), t = `'${esc(TERM)}'`;
@@ -2908,9 +2931,21 @@ h1 { font-size: 30px; }
       const rank = 1 + list.filter(x => x.period === p && x.dist > e.dist).length, total = list.filter(x => x.period === p).length;
       const where = rank <= 5 || total < 20 ? `the ${ord(rank)}most different of the ${total} ${unit} pairs this period`
         : `more different than about ${Math.floor(100 * (total - rank) / (total - 1))}% of the ${total} ${unit} pairs this period`;
-      return e.lo > 1e-9
+      const prev = placedPeriods.filter(q => q < p).slice(-1)[0], ep = prev !== undefined && findEdge(list, a, b, prev);
+      let since = '';
+      if (ep) {
+        const overlap = e.lo <= ep.hi && ep.lo <= e.hi, f = x => x.toFixed(2);
+        since = overlap ? ` Compared with last period (${f(ep.dist)} → ${f(e.dist)}), the change is within ordinary variation.`
+          : ` Since last period they moved ${e.dist > ep.dist ? 'further apart' : 'closer together'} (${f(ep.dist)} → ${f(e.dist)}).`;
+        if (unit === 'show') {
+          const ok = r => r && r[4] > 1e-9, da = driftBetween(a, prev, p), db = driftBetween(b, prev, p);
+          if (ok(da) && ok(db)) since += ` Both shows' own wording shifted.`;
+          else if (ok(da) || ok(db)) since += ` ${esc(short(ok(da) ? a : b))}'s own wording shifted clearly; ${esc(short(ok(da) ? b : a))}'s did not.`;
+        }
+      }
+      return (e.lo > 1e-9
         ? `${dot(a, colorOf(a))} and ${dot(b, colorOf(b))} use measurably different words around ${t}: ${where}.`
-        : `${dot(a, colorOf(a))} and ${dot(b, colorOf(b))} can't be told apart around ${t} this period; the difference is within ordinary variation.`;
+        : `${dot(a, colorOf(a))} and ${dot(b, colorOf(b))} can't be told apart around ${t} this period; the difference is within ordinary variation.`) + since;
     };
     if (k === 'pair' || k === 'tri' || k === 'ties') { const e = edgeFor(state.a, state.b, p); if (e) out = pairLine(state.a, state.b, e, EDGES, 'show'); }
     else if (k === 'gpair') { const e = gedgeFor(state.ga, state.gb, p); if (e) out = pairLine(state.ga, state.gb, e, GEDGES, 'group'); }
@@ -2922,7 +2957,7 @@ h1 { font-size: 30px; }
         : `This period, none of the ${here.length} shows on the map stands clearly apart from the rest in how it talks about ${t}.`;
     }
     const sh = SHIFTS.find(x => x.period === p);
-    if (sh && sh.lo > 1e-9) out += ` Since the previous period, the shows' shared wording moved toward ${list3((sh.toward || []).map(w => w.word || w))}.`;
+    if (sh && sh.lo > 1e-9) out += ` Across the ${sh.n_shows} shows on the map in both this period and the last, the shared wording moved toward ${list3((sh.toward || []).map(w => w.word || w))}.`;
     el.innerHTML = out ? `<span class="tkl">This period</span><span class="tkt">${out}</span>` : '';
   }
   const MODE_Q = {
@@ -2970,7 +3005,10 @@ h1 { font-size: 30px; }
       // dedupe (2026-12-03): the verdict and rank are in the "This period" line; here, the words and the number.
       find = (clear ? '' : `Read these as rough hints; the difference is within ordinary variation. `) +
         `${dot(a, colorOf(a))}'s wording sits closer to <span class="wa">${lean3(e, a)}</span>; ${dot(b, colorOf(b))}'s to <span class="wb">${lean3(e, b)}</span>.`;
-      note = `90% range ${e.lo.toFixed(2)}–${e.hi.toFixed(2)}${ep ? ` · last period ${ep.dist.toFixed(2)}` : ''} · This measures the words used near '${esc(TERM)}', not opinion.`;
+      // band v2 (2026-12-03): the numbers move into the range bar and its key.
+      const ds = list.filter(x => x.period === p).map(x => x.dist).sort((u, v) => u - v);
+      Object.assign(kpi, { lo: e.lo, hi: e.hi, typ: ds.length ? ds[Math.floor(ds.length / 2)] : null, prev: ep ? ep.dist : null });
+      note = `This measures the words used near '${esc(TERM)}', not opinion.`;
     };
     if (k === 'pair' || k === 'tri' || k === 'ties') {
       who = `${esc(short(state.a))} vs ${esc(short(state.b))}, ${when}`;
@@ -2998,7 +3036,7 @@ h1 { font-size: 30px; }
       if (e) pairText(state.ga, state.gb, e, GEDGES, 'group');
       else find = 'These groups are not compared in this period (too few shows placed, or they share a show).';
     } else { el.innerHTML = ''; return; }
-    el.innerHTML = `<div class="pairrow">${kpi ? `<div class="pairkpi" data-tip="How different the two shows' wording is, minus the difference you'd expect from ordinary variation between episodes. 0 means no detectable difference. The 90% range shows how high or low the real value could plausibly be; if it reaches 0, the result is inconclusive. With hundreds of pairs, roughly 1 in 20 will look clear just by chance, so one clear result on its own isn't proof." tabindex="0"><span class="num">${kpi.n.toFixed(2)}</span><span class="lab">Vocabulary difference</span><span class="sub">${kpi.t}</span></div>` : ''}` +
+    el.innerHTML = `<div class="pairrow">${kpi ? `<div class="pairkpi" data-tip="How different the two shows' wording is, minus the difference you'd expect from ordinary variation between episodes. 0 means no detectable difference. The 90% range shows how high or low the real value could plausibly be; if it reaches 0, the result is inconclusive. With hundreds of pairs, roughly 1 in 20 will look clear just by chance, so one clear result on its own isn't proof." tabindex="0"><span class="num">${kpi.n.toFixed(2)}</span><span class="lab">Vocabulary difference</span><span class="sub">${kpi.t}</span>${rangeBar(kpi)}</div>` : ''}` +
       `<div class="pairtext"><p class="who">${who}</p><p class="find">${find}</p>${note ? `<p class="note">${note}</p>` : ''}</div></div>`;
   }
 
