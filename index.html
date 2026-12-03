@@ -595,7 +595,7 @@ details.mth { border-top: 1px solid var(--border); padding: 2px 0; }
 .wtools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 8px; }
 #wordsDiff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 10px; padding: 8px 12px;
   border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
-#wordsDiff .lab { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+#wordsDiff .lab { font-size: 14px; font-weight: 700; color: var(--text-2); }
 #wordsDiff .num { font-size: 22px; }
 .ws { position: relative; }
 .wsZoom { position: absolute; right: 8px; top: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; }
@@ -638,6 +638,7 @@ h1 { font-size: 30px; }
 #takeaway .tkt { font-family: "Source Serif 4", Georgia, serif; font-size: 19px; line-height: 1.4; }
 .nbL { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
   color: #fff; font-size: 12px; font-weight: 700; }
+#wordsDiff .lab { font-size: 14px; text-transform: none; letter-spacing: 0; }
 </style>
 </head>
 <body>
@@ -2515,14 +2516,18 @@ h1 { font-size: 30px; }
     let d = null, what = '';
     const pp = pullPair(v);
     if (pp) { const e = pp[0] === 'g' ? gedgeFor(pp[1], pp[2], wp()) : edgeFor(pp[1], pp[2], wp());
-      if (e) { d = e; what = `between ${esc(pp[0] === 'g' ? pp[1] : short(pp[1]))} and ${esc(pp[0] === 'g' ? pp[2] : short(pp[2]))}`; } }
+      if (e) { d = e; what = `${esc(pp[0] === 'g' ? pp[1] : short(pp[1]))} vs ${esc(pp[0] === 'g' ? pp[2] : short(pp[2]))}`; } }
+    const samePair = pp && wp() === state.p && ((pp[0] === 'g' && [pp[1], pp[2]].sort().join('|') === [state.ga, state.gb].sort().join('|'))
+      || (pp[0] !== 'g' && [pp[1], pp[2]].sort().join('|') === [state.a, state.b].sort().join('|')));
     if (v === 'rest') { const n = nodeAt(state.a, state.p);
-      if (n && n.dist !== null && n.dist !== undefined) { d = { dist: n.dist, lo: n.lo, hi: n.hi }; what = `between ${esc(short(state.a))} and the other shows on the map`; } }
+      if (n && n.dist !== null && n.dist !== undefined) { d = { dist: n.dist, lo: n.lo, hi: n.hi }; what = `${esc(short(state.a))} vs the other shows`; } }
     diff.hidden = !d;
     const medP = (() => { const ds = EDGES.filter(e => e.period === wp()).map(e => e.dist).sort((a, b) => a - b); return ds.length ? ds[Math.floor(ds.length / 2)] : null; })();
-    if (d) diff.innerHTML = `<span class="lab">How different</span><span class="num">${d.dist.toFixed(2)}</span>` +
+    if (d && samePair) diff.innerHTML = (medP !== null ? `<span><b>For scale, the typical show pair this period is ${medP.toFixed(2)}.</b></span>` : '') +
+      `<span class="small">The words show what kind of difference it is, not how big.</span>`;
+    else if (d) diff.innerHTML = `<span class="lab">${what}</span><span class="num">${d.dist.toFixed(2)}</span>` +
       (medP !== null ? `<span><b>For scale, the typical show pair this period is ${medP.toFixed(2)}.</b></span>` : '') +
-      `<span>90% range ${d.lo.toFixed(2)} to ${d.hi.toFixed(2)}, ${what} · ${d.lo > 1e-9 ? 'more than chance' : 'can\'t be told apart from chance'}</span>` +
+      `<span>90% range ${d.lo.toFixed(2)} to ${d.hi.toFixed(2)} · ${d.lo > 1e-9 ? 'more than chance' : 'can\'t be told apart from chance'}</span>` +
       `<span class="small">The words show what kind of difference it is, not how big.</span>`;
   }
   document.getElementById('wcScatter').addEventListener('click', () => { state.wChart = 'scatter'; try { localStorage.setItem('dashWordChart', 'scatter'); } catch (e) {} render(); });
@@ -2962,11 +2967,10 @@ h1 { font-size: 30px; }
       const rank = 1 + list.filter(x => x.period === p && x.dist > e.dist).length;
       const total = list.filter(x => x.period === p).length;
       const prev = placedPeriods.filter(q => q < p).slice(-1)[0], ep = prev !== undefined && findEdge(list, a, b, prev);
-      find = (clear ? `${dot(a, colorOf(a))} and ${dot(b, colorOf(b))} use measurably different words around '${esc(TERM)}'. `
-        : `The data aren't enough to say whether ${dot(a, colorOf(a))} and ${dot(b, colorOf(b))} talk about '${esc(TERM)}' differently. They might, or they might not, so read the words below as rough hints. `) +
-        `${esc(nm(a))}'s wording sits closer to <span class="wa">${lean3(e, a)}</span>; ${esc(nm(b))}'s to <span class="wb">${lean3(e, b)}</span>.`;
-      note = `Vocabulary difference ${e.dist.toFixed(2)} (90% range ${e.lo.toFixed(2)}–${e.hi.toFixed(2)}). That's ${rank <= 5 || total < 20 ? `the ${ord(rank)}largest of the ${total} ${unit} pairs this period` : `bigger than about ${Math.floor(100 * (total - rank) / (total - 1))}% of the ${total} ${unit} pairs this period`}` +
-        `${ep ? `; last period it was ${ep.dist.toFixed(2)}` : ''}. This doesn't measure opinion, only the words used near '${esc(TERM)}'.`;
+      // dedupe (2026-12-03): the verdict and rank are in the "This period" line; here, the words and the number.
+      find = (clear ? '' : `Read these as rough hints; the difference is within ordinary variation. `) +
+        `${dot(a, colorOf(a))}'s wording sits closer to <span class="wa">${lean3(e, a)}</span>; ${dot(b, colorOf(b))}'s to <span class="wb">${lean3(e, b)}</span>.`;
+      note = `90% range ${e.lo.toFixed(2)}–${e.hi.toFixed(2)}${ep ? ` · last period ${ep.dist.toFixed(2)}` : ''} · This measures the words used near '${esc(TERM)}', not opinion.`;
     };
     if (k === 'pair' || k === 'tri' || k === 'ties') {
       who = `${esc(short(state.a))} vs ${esc(short(state.b))}, ${when}`;
