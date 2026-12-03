@@ -650,6 +650,36 @@ h1 { font-size: 30px; }
 .rbkey i { display: inline-block; vertical-align: middle; margin-right: 4px; }
 .rbkey .kt { width: 2px; height: 12px; background: var(--text-2); }
 .rbkey .kp { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text-2); box-sizing: border-box; }
+/* polish pass (2026-12-03) */
+body { font-variant-numeric: tabular-nums; }
+::selection { background: color-mix(in srgb, var(--text) 18%, transparent); }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+#takeaway { border: 0; border-top: 2px solid var(--text); border-bottom: 1px solid var(--text); border-radius: 0; background: transparent; padding: 12px 2px; }
+#pairSum { border-left: 0; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-radius: 6px; padding: 10px 14px; }
+#selHint, .axKey .ov { border-left: 0; border-radius: 6px; }
+.nbChip { display: inline-flex; align-items: center; gap: 6px; border: 2px solid; border-radius: 6px; padding: 1px 2px 1px 3px; background: #2a3140; }
+.nbChip select { border: 0 !important; background: transparent; }
+#epStrip rect.partline { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 3 2; }
+#mapCap { color: var(--text); }
+/* Explanations: a link with ⓘ; open = grey header strip over white text */
+details.help > summary, #mapHelp > summary, .stMore > summary { border: 0; background: none; width: auto; height: auto; padding: 2px 0; display: inline-block;
+  font-weight: 600; color: var(--text); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+details.help > summary::before, details.help[open] > summary::before, .stMore > summary::before { content: "ⓘ\00a0"; text-decoration: none; display: inline-block; }
+.stMore { border: 0; border-left: 0; background: none; padding: 0; border-radius: 0; }
+details.help[open], .stMore[open] { display: block; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 0 12px 10px; color: var(--text-2); }
+details.help[open] > summary, #mapHelp[open] > summary, .stMore[open] > summary { display: flex; justify-content: space-between; margin: 0 -12px 8px; padding: 7px 12px;
+  background: color-mix(in srgb, var(--text) 7%, var(--surface)); border-bottom: 1px solid var(--border); text-decoration: none; }
+details.help[open] > summary::after, .stMore[open] > summary::after { content: "▴"; }
+/* Options: an outlined button with ▾; open = white header over a grey tray */
+details.pair2 > summary, details.ctl-more > summary, #dispSet > summary, #thinBox > summary { display: inline-block; list-style: none; cursor: pointer;
+  border: 1px solid #8a919c; border-radius: 6px; padding: 4px 10px; font-weight: 600; color: var(--text); background: var(--surface); }
+details.pair2 > summary::-webkit-details-marker, details.ctl-more > summary::-webkit-details-marker, #dispSet > summary::-webkit-details-marker, #thinBox > summary::-webkit-details-marker { display: none; }
+details.pair2 > summary::after, details.ctl-more > summary::after, #dispSet > summary::after, #thinBox > summary::after { content: " ▾"; }
+details.pair2[open], details.ctl-more[open], #dispSet[open], #thinBox[open] { border: 1px solid #8a919c; border-radius: 6px; padding: 0 12px 10px;
+  background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
+details.pair2[open] > summary, details.ctl-more[open] > summary, #dispSet[open] > summary, #thinBox[open] > summary { display: flex; justify-content: space-between;
+  margin: 0 -12px 10px; border: 0; border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; padding: 7px 12px; }
+details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #dispSet[open] > summary::after, #thinBox[open] > summary::after { content: "▴"; }
 </style>
 </head>
 <body>
@@ -679,9 +709,9 @@ h1 { font-size: 30px; }
       <div class="tutbody">
         <div id="stBody"></div>
         <div class="stNav">
-          <button type="button" id="stBack">← Back</button>
+          <button type="button" id="stBack">Back</button>
           <a href="#" id="stExplore" class="stExit">Explore the dashboard on your own</a>
-          <button type="button" id="stNext" class="primary">Next →</button>
+          <button type="button" id="stNext" class="primary">Next</button>
         </div>
       </div>
     </div>
@@ -788,9 +818,6 @@ h1 { font-size: 30px; }
     <div class="moderow"><p id="modeDesc"></p>
     <details class="help" id="mapHelp"><summary>More about reading the map</summary>
       <span class="lv-plain">
-      <b>Similarity map:</b> places the shows as accurately as two dimensions allow. The words at each edge show what that
-      direction is about. A flat picture loses detail, so when the map and the numbers in sections 4 and 5 disagree, go with the numbers.<br>
-      <b>Relative to the group:</b> measures each show from the group's average in each period. That removes what all the shows did together (often the news cycle, but not always), so trails show how a show moved compared with the group.<br>
       The dashed lines cross at the average of all dots. Click an edge label to see every word behind it. Labels marked AI are a model's short summary of those words. They help you read the axis; they aren't findings about the shows.<br>
       Hover a dot to see its name and top words; Alt-click (Option-click) pins the name. Scrolling moves the page; hold Ctrl (⌘ on Mac) and scroll, or use + / −, to zoom the map.
       <b>Zoom:</b> "This period" fits the dots shown; "All periods" keeps the frame fixed, so movement you see while playing through periods isn't caused by the frame rescaling, though it can still be noise (section 5 checks it); "Selected shows" frames the selection and its trails.
@@ -1432,8 +1459,13 @@ h1 { font-size: 30px; }
       const bw = Math.max(1, Math.min(slot - 4, 40)), c = TH + (p - P0) * slot;
       const x = Math.max(0, c - bw / 2), w = Math.min(W, c + bw / 2) - x;
       const part = /^\d{4}-\d\d-\d\d$/.test(M.snapshot) && periods[p].end > M.snapshot;
-      out += `<rect data-p="${p}" x="${x.toFixed(1)}" y="${H - h}" width="${w.toFixed(1)}" height="${h}"` +
-        ` class="${p === state.p ? 'cur' : ''}${part ? ' part' : ''}"><title>${fmtP(p)}: ${epTot[p]} episodes, ${placedN[p]} shows placed${part ? ' (period still in progress)' : ''}</title></rect>`;
+      if (part) {
+        const dd = d => Date.parse(d + 'T00:00:00Z'), fr = Math.max(0, Math.min(1, (dd(M.snapshot) - dd(periods[p].start)) / (dd(periods[p].end) - dd(periods[p].start))));
+        const tip = `<title>${fmtP(p)}: ${epTot[p]} episodes so far, data through ${fmtD(M.snapshot)} (${Math.round(fr * 100)}% of the period)</title>`;
+        out += `<rect data-p="${p}" x="${x.toFixed(1)}" y="${H - h}" width="${(w * fr).toFixed(1)}" height="${h}" class="${p === state.p ? 'cur' : ''} partfill">${tip}</rect>` +
+          `<rect data-p="${p}" x="${(x + 0.75).toFixed(1)}" y="${(H - h + 0.75).toFixed(1)}" width="${Math.max(0, w - 1.5).toFixed(1)}" height="${Math.max(0, h - 0.75).toFixed(1)}" class="partline" style="fill:none">${tip}</rect>`;
+      } else out += `<rect data-p="${p}" x="${x.toFixed(1)}" y="${H - h}" width="${w.toFixed(1)}" height="${h}"` +
+        ` class="${p === state.p ? 'cur' : ''}"><title>${fmtP(p)}: ${epTot[p]} episodes, ${placedN[p]} shows placed</title></rect>`;
       out += `<rect data-p="${p}" x="${(TH + (p - P0 - 0.5) * slot).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${HT}" fill="transparent" style="fill:transparent"><title>${fmtP(p)}: ${epTot[p]} episodes, ${placedN[p]} shows placed</title></rect>`;
     }
     sel.forEach((who, i) => {
@@ -2979,7 +3011,8 @@ h1 { font-size: 30px; }
     const q = MODE_Q[state.mapMode] || MODE_Q.overall;
     document.getElementById('mapTitle').textContent = q[0];
     document.getElementById('sect3').textContent = state.mapMode === 'overall' ? 'Which shows use similar vocabulary during the focused time interval?' : q[0];
-    document.getElementById('modeDesc').innerHTML = `<b>How to read it:</b> ${q[1]}`;
+    document.getElementById('modeDesc').hidden = true;   // polish pass: this text is now the caption under the map
+    { const mc = document.getElementById('mapCap'); if (mc) mc.innerHTML = q[1]; }
     const h = document.getElementById('selHint'), k = kind();
     h.className = k === 'one' ? 'next' : '';
     const A = state.a && dot(state.a, colorOf(state.a)), Bn = state.b && dot(state.b, colorOf(state.b));
@@ -3058,7 +3091,7 @@ h1 { font-size: 30px; }
     document.getElementById('nbGroup').textContent = M.host_group;
     document.getElementById('nbPer').textContent = fmtP(state.p);
     const box = document.getElementById('nbShows');
-    const mark = c => `style="box-shadow: inset 4px 0 0 ${c}"`;
+    const mark = c => `style="border: 2px solid ${c}"`;   // polish pass (2026-12-03): full border, no stripe
     if (state.mode === 'groups') {
       const opt = (cur, other) => '<option value="">(choose a group)</option>' + groupNames.filter(g => g !== other)
         .map(g => `<option value="${esc(g)}"${g === cur ? ' selected' : ''}>${esc(g)}</option>`).join('');
@@ -3069,9 +3102,9 @@ h1 { font-size: 30px; }
       const opts = (cur, first) => first + shows.map(s => `<option value="${esc(s)}"${s === cur ? ' selected' : ''}>${esc(short(s))}${onMap.has(s) ? '' : ' (not on the map now)'}</option>`).join('');
       const restOn = !state.b && state.view.words.one === 'rest';
       const badge = (L, c) => `<span class="nbL" style="background:${c}" aria-hidden="true">${L}</span>`;
-      let h = badge('A', css('--a')) + `<select data-k="a" aria-label="Show A" ${mark(css('--a'))}>${opts(state.a, '<option value="">(choose a show)</option>')}</select>`;
-      if (state.a) h += `<span class="vs">vs</span>${state.b ? badge('B', css('--b')) : ''}<select data-k="b" aria-label="Show B" ${state.b ? mark(css('--b')) : ''}>` +
-        opts(state.b, `<option value=""${!state.b && !restOn ? ' selected' : ''}>None</option><option value="__rest"${restOn ? ' selected' : ''}>The other shows on the map</option>`) + '</select>';
+      let h = `<span class="nbChip" style="border-color:${css('--a')}">${badge('A', css('--a'))}<select data-k="a" aria-label="Show A">${opts(state.a, '<option value="">(choose a show)</option>')}</select></span>`;
+      if (state.a) h += `<span class="vs">vs</span>${state.b ? `<span class="nbChip" style="border-color:${css('--b')}">${badge('B', css('--b'))}` : ''}<select data-k="b" aria-label="Show B">` +
+        opts(state.b, `<option value=""${!state.b && !restOn ? ' selected' : ''}>None</option><option value="__rest"${restOn ? ' selected' : ''}>The other shows on the map</option>`) + '</select>' + (state.b ? '</span>' : '');
       if (state.b) for (const k of ['c', 'd']) if (state[k])
         h += `<select data-k="${k}" aria-label="Show ${k.toUpperCase()}" ${mark(colorOf(state[k]))}>${opts(state[k], '')}</select><button type="button" class="xbtn" data-x="${k}" aria-label="Remove ${esc(short(state[k]))}">×</button>`;
       const n = [state.a, state.b, state.c, state.d].filter(Boolean).length;
@@ -3403,7 +3436,7 @@ h1 { font-size: 30px; }
         <p class="lead">Now compare two shows head to head (${esc(fmtP(P))}). ${sc ? `Each dot is a word. Across is how close it is in meaning to ${esc(A)}’s language around “${T}”, and up is how close it is to ${esc(Bn)}’s. Words below the diagonal lean toward ${esc(A)} and words above it lean toward ${esc(Bn)}. The colour shows the same thing at a glance.` : `Each side lists words that are closer in meaning to one show’s language around “${T}” than to the other’s.`} They summarize how each show talks. They aren’t our labels for either show.</p>
         <div class="stCall" id="stOneWord" hidden></div>
         <div class="stBox"><div id="stWords"></div></div>
-        <div class="stLinks"><a href="#" id="stToPas">Read the passages behind these words →</a><span class="note"><strong>This compares language, not opinion.</strong> The words tell you where to look and the passages show what was said.</span></div>
+        <div class="stLinks"><a href="#" id="stToPas">Read the passages behind these words</a><span class="note"><strong>This compares language, not opinion.</strong> The words tell you where to look and the passages show what was said.</span></div>
         ${more('Why look at a group of words instead of one?', '<p>Any one word could be a transcription mistake or a topic that came up once. When a bunch of words point the same way, you can trust the pattern more. Read them together, then check the passages.</p>')}
         ${tech('How the words are picked', 'Each mention becomes a vector: the word2vec vectors of its context window are averaged and multiplied by the à la carte transform (Khodak et al. 2018; Rodriguez, Spirling and Stewart 2023), which corrects for common words dominating the average. Mentions are averaged within episodes, episodes within show and period. Candidate words are the neighbours of either show’s vector, ranked by the log2 ratio of their cosine similarity to one show versus the other. A word can lean toward a show without that show ever saying it.')}</div>`;
       const e = edgeFor(STORY.a, STORY.b, P), el = document.getElementById('stWords');
