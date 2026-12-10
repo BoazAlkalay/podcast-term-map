@@ -711,7 +711,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trBox { position: relative; width: 100%; max-width: 636px; height: 482px; overflow: hidden; }
 .trBoxIn { position: absolute; left: 0; top: 0; width: 636px; height: 482px; transform-origin: 0 0; }
 .trEdges { position: absolute; inset: 0; pointer-events: none; }
-.trEdge { position: absolute; white-space: nowrap; line-height: 13px; font-size: 12px; color: #1B2230; text-align: center; padding: 2px 7px; background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 6px; transition: left .35s ease, top .35s ease, transform .35s ease; }
+.trEdge { pointer-events: auto; cursor: help; font: inherit; position: absolute; white-space: nowrap; line-height: 13px; font-size: 12px; color: #1B2230; text-align: center; padding: 2px 7px; background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 6px; transition: left .35s ease, top .35s ease, transform .35s ease; }
 .trEdge svg { display: inline-block; margin-left: 6px; vertical-align: middle; transition: transform .35s ease; }
 .trEdge i { font-family: "Source Serif 4", Georgia, serif; font-size: 11px; color: var(--muted); }
 .trAi { font-size: 9px; font-weight: 600; color: #6B7280; }
@@ -783,6 +783,18 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trSel { margin: 4px 0 0; font-family: "Source Serif 4", Georgia, serif; font-size: 22px; font-style: italic; font-weight: 600; }
 .trSel2 { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 600; }
 .trSel2 select { font: inherit; font-weight: 500; min-height: 44px; padding: 0 6px; border: 1px solid #B9BDB5; border-radius: 8px; background: #fff; max-width: 190px; }
+.trDWrap { position: relative; max-width: 520px; }
+.trDTip { position: absolute; z-index: 3; pointer-events: none; padding: 4px 9px; border-radius: 7px; background: #1B2230; color: #fff; font-size: 14px; line-height: 1.3; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.trDTip b { font-family: "Source Serif 4", Georgia, serif; font-style: italic; font-size: 16px; margin-right: 8px; }
+.trDTip span { font-size: 12px; opacity: .85; }
+.trDot.hov .v { r: 9; stroke: #1B2230; stroke-width: 2; }
+.trTop3 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.trTop3 button { font: inherit; font-size: 14px; min-height: 40px; padding: 0 12px; border-radius: 20px; border: 1.5px solid #1B2230; background: #fff; color: var(--text); cursor: pointer; }
+.trTop3 button[aria-pressed="true"] { background: #1B2230; color: #fff; }
+.trEdge:hover, .trEdge:focus-visible { border-color: #1B2230; text-decoration: underline dotted; }
+.trDZoom { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.trDZoom .trSeg button { min-height: 40px; }
+.trDChart { touch-action: pan-y; }
 </style>
 </head>
 <body>
@@ -3272,15 +3284,19 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // Design: canvas artboard H3 SlopeDrawer. Off by default; the switch sits at the top of section 3.
   // terrain drawer (2026-12-10, apply_terrain_drawer.py): "Full comparison" opens the pair's word chart and passages beside the map.
   // terrain map type (2026-12-10, apply_terrain_maptype.py): Similarity map or Relative to the group (cx / cy), and a Trail menu.
+  // terrain close-up (2026-12-10, apply_terrain_closeup.py): zoom to 40x, turning pivots on the middle of the map, double-click centres a spot;
+  // drawer chart: instant hover labels, rings on the top 3 words at the pin, pick which one shades the land;
+  // edge titles open the same word / AI-reading popup as section 3's map; Names menu (Auto / With room / All).
+  // Ctrl + scroll zooms the map toward the pointer; the drawer chart zooms too (+ / − / Reset, Ctrl + scroll, drag to move).
   // Measures vocabulary similarity, never stance. Height = crowding of the solid shows (8+ episodes),
   // fixed across periods and ordinal only. The mix line is a weighted average of the two shows' averages.
   const TR = { on: false, view: window.innerWidth < 760 ? 'flat' : '3d', rot: -5, sq: 0.85, zoom: 1, vx: 0, vy: 0,
     step: 5, pairKey: '', pview: 'spot', pp: 0, pw: null, word: null, paint: false, more: false, hover: null,
-    histHover: false, profile: false, wordUse: false, built: false, autoFit: true, drawer: false, dw: null, dwp: 0, dpp: 0, dhover: null };
+    histHover: false, profile: false, wordUse: false, built: false, autoFit: true, names: 'auto', drawer: false, dw: null, dwp: 0, dpp: 0, dhover: null };
   try { TR.on = URLQ.get('terrain') === '1' || (URLQ.get('terrain') !== '0' && localStorage.getItem('terrainView') === '1'); } catch (e) {}
   const TR_W = 600, TR_H = 440, TR_PW = 560, TR_PH = 410;           // model space and the map panel (CSS px)
   const TR_LV = [0.10, 0.22, 0.36, 0.52, 0.68, 0.84];
-  const TR_ZMAX = 11;                                                   // + goes three notches past 4 (x1.4 each) for close-up exploring
+  const TR_ZMAX = 40;                                                   // close-up exploring: + (x1.4 per click) goes to 40x the whole frame
   const TR_FILL = ['#1A1D23', '#20242B', '#272C33', '#2F353B', '#383F44', '#424A4E'];
   // Map type: the overall similarity map (x / y) or relative to the group (cx / cy: each show minus that period's group average).
   const trMk = () => state.mapMode === 'centred' && NODES.some(n => typeof n.cx === 'number') ? 'centred' : 'overall';
@@ -3342,13 +3358,23 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const K = is3 ? 70 * lift : 0, th = (is3 ? TR.rot : 0) * Math.PI / 180, cY = is3 ? 220 + 80 * lift : 220;
     const cos = Math.cos(th), sin = Math.sin(th);
     const proj = (x, y, h) => { const dx = x - 300, dy = y - 220; return [300 + dx * cos - dy * sin, cY + (dx * sin + dy * cos) * sq - h]; };
-    return { is3, sq, K, th, proj, P2: (x, y) => proj(x, y, trDens(x, y) * K), depth: (x, y) => (x - 300) * sin + (y - 220) * cos };
+    // inv: the ground point (x, y) that a screen point lands on at height h
+    const inv = (X, Y, h) => { const u = X - 300, w = (Y + h - cY) / sq; return [300 + u * cos + w * sin, 220 - u * sin + w * cos]; };
+    return { is3, sq, K, th, proj, inv, P2: (x, y) => proj(x, y, trDens(x, y) * K), depth: (x, y) => (x - 300) * sin + (y - 220) * cos };
   }
   function trView() {
     const z = TR.zoom, w = TR_W / z, h = TR_H / z, X0 = 300 - w / 2 + TR.vx, Y0 = 220 - h / 2 + TR.vy, sc = TR_PW / w;
     return { X0, Y0, w, h, sc, scr: (x, y) => [(x - X0) * sc, (y - Y0) * sc] };
   }
   const trF = v => v.toFixed(1);
+  // Turning and tilting pivot on the land in the middle of the map, so a close-up stays in view (when not fitted to the period).
+  function trAnchor() {
+    const P = trProj(), c = [300 + TR.vx, 220 + TR.vy]; let b = P.inv(c[0], c[1], 0);
+    for (let k = 0; k < 3; k++) b = P.inv(c[0], c[1], trDens(b[0], b[1]) * P.K);
+    return b;
+  }
+  function trRecenter(b) { if (!b || TR.autoFit) return; const P = trProj(), r = P.proj(b[0], b[1], trDens(b[0], b[1]) * P.K); TR.vx = r[0] - 300; TR.vy = r[1] - 220; }
+  const trTurn = ch => { const b = TR.view === '3d' && !TR.autoFit ? trAnchor() : null; Object.assign(TR, ch); trRecenter(b); };
 
   // The pair on the map: shows A and B in this period (both must be placed for the mix line).
   function trPair() {
@@ -3398,10 +3424,12 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
               <option value="overall">Similarity map</option><option value="centred">Relative to the group</option></select></label>
             <label class="trSel2">Trail <select id="trTrail" title="How many earlier periods to draw for shows A and B">
               <option value="all">All periods</option><option value="4">Last 4</option><option value="2">Last 2</option><option value="1">Last 1</option><option value="0">None</option></select></label>
+            <label class="trSel2">Names <select id="trNames" title="Which show names are written on the map. Point at any dot for its name.">
+              <option value="auto">Auto</option><option value="room">Where there is room</option><option value="all">All</option></select></label>
             <div class="trSeg" role="group" aria-label="Zoom">
               <button type="button" data-tr="zin" aria-label="Zoom in">+</button><button type="button" data-tr="zout" aria-label="Zoom out">−</button>
               <button type="button" data-tr="period" title="Zoom to the shows on the map this period (the frame itself stays the same in every period)">This period</button>
-              <button type="button" data-tr="fit" title="Zoom to the two picked shows and their paths">Fit A–B</button>
+              <button type="button" data-tr="fit" title="Zoom in on the two picked shows (All shows the whole map, paths included)">Fit A–B</button>
               <button type="button" data-tr="all" title="Back to the whole map">All</button>
             </div>
           </div>
@@ -3424,7 +3452,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
           </div></div>
           <div class="trDist" id="trDist"></div>
           <details class="trHelp"><summary>How to read and move around this map</summary>
-            <p>Drag the white pin along the mix line to change the shares, use ◀ ▶ on the map, or select the map and press ← →. Drag the land to move around; + and − zoom. In 3D, hold Ctrl and drag (or Ctrl + arrow keys) to turn and tilt it. Click a dot to mix it with A.</p>
+            <p>Drag the white pin along the mix line to change the shares, use ◀ ▶ on the map, or select the map and press ← →. Drag the land to move around; + and −, or Ctrl + scroll over the map, zoom (up to 40 times the whole map). Double-click a spot to bring it to the middle. In 3D, hold Ctrl and drag (or Ctrl + arrow keys, or ⟳) to turn and tilt it; once you have zoomed or moved, it turns around the spot in the middle of the map. “This period” and “All” go back to the fitted views. Click a dot to mix it with A. Point at any dot for its name. Names: Auto writes every name at the fitted views and, once you zoom or move, only names with room around them (more appear as you zoom in); the other choices keep one rule. Point at an edge title for the words behind it.</p>
             <p>The map keeps only part of the differences between shows (the share is in the corner), because 100 dimensions are squeezed into two. Check a pair’s distance (under the map, and in section 4) before trusting how close two dots look.</p>
             <p>Dashed, hollow dots are shows with few episodes this period (under ${MIN_EP}): placed roughly, and left out of the height. Shows with under 15 episodes carry their count.</p>
             <p>Solid blue and orange lines show where the two picked shows sat in the last four periods. In Flat they lie on the map. In 3D they float level with each show’s dot, with a short upright tick at each past point, because the land is drawn for this period only and those older positions do not sit on it.</p>
@@ -3470,15 +3498,53 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       </div>
     </div>`;
     el.addEventListener('click', trClick);
-    document.getElementById('trAngle').addEventListener('input', e => { TR.sq = +e.target.value / 100; trUpdate(); });
+    // Ctrl + scroll over the map zooms toward the pointer (plain scrolling still moves the page), as on section 3's map.
+    document.getElementById('trSvg').addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault();
+      const [mx, my] = trModelXY(e), z0 = TR.zoom, z = Math.max(1, Math.min(TR_ZMAX, z0 * Math.exp(-e.deltaY * 0.0025)));
+      if (z === z0) return;
+      const k = z0 / z, cx = 300 + TR.vx, cy = 220 + TR.vy;
+      TR.vx = mx + (cx - mx) * k - 300; TR.vy = my + (cy - my) * k - 220; TR.zoom = z; TR.autoFit = false;
+      if (z === 1) TR.vx = TR.vy = 0;
+      trUpdate(true); clearTimeout(TR._wt); TR._wt = setTimeout(() => trUpdate(), 160); }, { passive: false });
+    const dr = el.querySelector('#trDrawer');
+    const dFrac = e => { const svgC = e.target.closest && e.target.closest('.trDChart'); if (!svgC) return null;
+      const r = svgC.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 620, y = (e.clientY - r.top) / r.height * 520;
+      return [Math.max(0, Math.min(1, (x - 70) / 530)), Math.max(0, Math.min(1, (460 - y) / 450))]; };
+    dr.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; const f = dFrac(e); if (!f) return; e.preventDefault();
+      trDZoom(Math.exp(-e.deltaY * 0.0025), f[0], f[1]); }, { passive: false });
+    dr.addEventListener('pointerdown', e => { if (TR.dz <= 1.001 || e.target.closest('.trDot') || !e.target.closest('.trDChart')) return;
+      const r = e.target.closest('.trDChart').getBoundingClientRect(); TR._dd = { x: e.clientX, y: e.clientY, cx: TR.dcx, cy: TR.dcy, w: r.width, h: r.height }; });
+    dr.addEventListener('pointermove', e => { const d = TR._dd; if (!d || !TR._dwin) return;
+      const w = TR._dwin, sx = (w.a1 - w.a0) / (d.w * 530 / 620), sy = (w.b1 - w.b0) / (d.h * 450 / 520);
+      TR.dcx = d.cx - (e.clientX - d.x) * sx; TR.dcy = d.cy + (e.clientY - d.y) * sy;
+      const box = document.getElementById('trDWrap'); if (box) box.innerHTML = trDChartSvg(); });
+    window.addEventListener('pointerup', () => { TR._dd = null; });
+    dr.addEventListener('mouseover', e => { const g = e.target.closest('.trDot'), tip = document.getElementById('trDTip'); if (!g || !tip) return;
+      const wr = tip.parentElement.getBoundingClientRect(), r = g.querySelector('.v').getBoundingClientRect();
+      tip.innerHTML = `<b>${esc(g.dataset.w)}</b><span>A ${g.dataset.ca} · B ${g.dataset.cb}</span>`; tip.hidden = false;
+      tip.style.left = Math.min(wr.width - tip.offsetWidth - 4, Math.max(4, r.left - wr.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = Math.max(0, r.top - wr.top - tip.offsetHeight - 8) + 'px'; g.classList.add('hov'); });
+    dr.addEventListener('mouseout', e => { const g = e.target.closest('.trDot'); if (!g || g.contains(e.relatedTarget)) return;
+      g.classList.remove('hov'); const tip = document.getElementById('trDTip'); if (tip) tip.hidden = true; });
+    document.getElementById('trAngle').addEventListener('input', e => { trTurn({ sq: +e.target.value / 100 }); trUpdate(); });
     // Map type and trail are the same settings as section 3's menus, so the two views stay in step.
     document.getElementById('trMapMode').addEventListener('change', e => { state.mapMode = e.target.value; fitted = false; TR.autoFit = true; render(); });
+    document.getElementById('trNames').addEventListener('change', e => { TR.names = e.target.value; trUpdate(); });
+    // Edge titles: pointing at one (or clicking, or tabbing to it) opens the same popup as section 3's edge labels.
+    const edges = el.querySelector('#trEdges');
+    const axShow = (b, ev) => { if (!b) return; TR._axOpen = b.dataset.ax; axisPop(ev, b.dataset.ax, trMk()); };
+    edges.addEventListener('mouseover', e => { const b = e.target.closest('.trEdge'); if (b && !(e.relatedTarget && b.contains(e.relatedTarget)) && !(TR._axOpen === b.dataset.ax && !pop.hidden)) axShow(b, e); });
+    edges.addEventListener('click', e => axShow(e.target.closest('.trEdge'), e));
+    edges.addEventListener('focusin', e => { const b = e.target.closest('.trEdge'); if (b) { const r = b.getBoundingClientRect(); axShow(b, { clientX: r.left, clientY: r.bottom, target: b }); } });
     document.getElementById('trTrail').addEventListener('change', e => { state.trail = e.target.value; try { document.getElementById('trailSel').value = state.trail; } catch (err) {} render(); });
     document.getElementById('trPview').addEventListener('change', e => { TR.pview = e.target.value; TR.pp = 0; TR.wordUse = false; trUpdate(); });
     const svg = document.getElementById('trSvg');
     svg.addEventListener('pointerdown', trDown); svg.addEventListener('pointermove', trMove);
     svg.addEventListener('pointerup', trUp); svg.addEventListener('pointerleave', trUp); svg.addEventListener('pointercancel', trUp);
     svg.addEventListener('keydown', trKey);
+    // Double-click the land: that spot moves to the middle of the map (turning then pivots on it).
+    svg.addEventListener('dblclick', e => { if (e.target.closest('[data-show],[data-pin]')) return;
+      const [x, y] = trModelXY(e); TR.autoFit = false; TR.vx = x - 300; TR.vy = y - 220; trUpdate(); });
     // Click a dot: it becomes B (mixed with A); Shift-click makes it A.
     svg.addEventListener('click', e => { const t = e.target.closest('[data-show]'); if (!t) return;
       const s = t.dataset.show;
@@ -3496,19 +3562,22 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (['zin', 'zout', 'all', 'fit'].includes(a)) TR.autoFit = false;
     if (a === 'period') TR.autoFit = true;
     if (a === 'flat' || a === '3d') TR.view = a;
-    else if (a === 'rot') TR.rot += 20;
+    else if (a === 'rot') trTurn({ rot: TR.rot + 20 });
     else if (a === 'zin') TR.zoom = Math.min(TR_ZMAX, TR.zoom * 1.4);
     else if (a === 'zout') { TR.zoom = Math.max(1, TR.zoom / 1.4); if (TR.zoom === 1) TR.vx = TR.vy = 0; }
     else if (a === 'all') Object.assign(TR, { zoom: 1, vx: 0, vy: 0, rot: -5, sq: 0.85 });
-    else if (a === 'fit') { const q = TR._fit || []; if (q.length) {
+    else if (a === 'fit') { const q = TR._fitAB || []; if (q.length) {   // the two dots themselves (All shows the paths too)
       const xs = q.map(r => r[0]), ys = q.map(r => r[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      TR.zoom = Math.max(1, Math.min(4, TR_W / (x1 - x0 + 160), TR_H / (y1 - y0 + 120))); TR.vx = (x0 + x1) / 2 - 300; TR.vy = (y0 + y1) / 2 - 220; } }
+      TR.zoom = Math.max(1, Math.min(16, TR_W / (x1 - x0 + 110), TR_H / (y1 - y0 + 90))); TR.vx = (x0 + x1) / 2 - 300; TR.vy = (y0 + y1) / 2 - 220; } }
     else if (a === 'back') TR.step = Math.max(0, TR.step - 1);
     else if (a === 'fwd') TR.step = Math.min(10, TR.step + 1);
     else if (a === 'full') { TR.drawer = true; TR.dw = null; TR.dpp = 0; TR.dwp = 0; }
     else if (a === 'close') TR.drawer = false;
     else if (a === 'sec4') { openSec(4, true); return; }
     else if (a === 'dword') { TR.dw = b.dataset.w; TR.word = b.dataset.w; TR.dpp = 0; if (!TR.paint) { TR.paint = true; trLoadWv(); } }
+    else if (a === 'dzin') { trDZoom(1.4); return; }
+    else if (a === 'dzout') { trDZoom(1 / 1.4); return; }
+    else if (a === 'dzreset') { trDZoom(1 / TR.dz); return; }
     else if (a === 'dwn') TR.dwp++;
     else if (a === 'dwb') TR.dwp = Math.max(0, TR.dwp - 1);
     else if (a === 'dpn') TR.dpp++;
@@ -3529,14 +3598,15 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   function trDown(e) {
     if (e.target.closest('[data-pin]')) { TR._pin = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} return; }
     if (e.target.closest('[data-show]')) return;
-    TR._drag = { x: e.clientX, y: e.clientY, vx: TR.vx, vy: TR.vy, rot: TR.rot, sq: TR.sq, turn: e.ctrlKey && TR.view === '3d' };
+    const turn = e.ctrlKey && TR.view === '3d';
+    TR._drag = { x: e.clientX, y: e.clientY, vx: TR.vx, vy: TR.vy, rot: TR.rot, sq: TR.sq, turn, b: turn && !TR.autoFit ? trAnchor() : null };
   }
   function trMove(e) {
     if (TR._pin && TR._seg) { const [x, y] = trModelXY(e), s = TR._seg, dx = s[2] - s[0], dy = s[3] - s[1], L2 = dx * dx + dy * dy || 1;
       const st = Math.round(10 * Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L2)));
       if (st !== TR.step) { TR.step = st; trUpdate(); } return; }
     const d = TR._drag; if (!d) return;
-    if (d.turn) { TR.rot = d.rot + (e.clientX - d.x) * 0.4; TR.sq = Math.max(0.35, Math.min(1, d.sq + (e.clientY - d.y) * 0.003)); trUpdate(true); return; }
+    if (d.turn) { TR.rot = d.rot + (e.clientX - d.x) * 0.4; TR.sq = Math.max(0.35, Math.min(1, d.sq + (e.clientY - d.y) * 0.003)); trRecenter(d.b); trUpdate(true); return; }
     const k = TR_W / TR.zoom / TR_PW; TR.vx = d.vx - (e.clientX - d.x) * k; TR.vy = d.vy - (e.clientY - d.y) * k; TR.autoFit = false; trUpdate(true);
   }
   function trUp() { const was = TR._drag || TR._pin; TR._drag = null; TR._pin = false; if (was) trUpdate(); }
@@ -3544,7 +3614,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (!e.ctrlKey) { const mv = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (mv) { e.preventDefault(); TR.step = Math.max(0, Math.min(10, TR.step + mv)); trUpdate(); } return; }
     if (TR.view !== '3d') return;
     const m = { ArrowLeft: { rot: TR.rot - 10 }, ArrowRight: { rot: TR.rot + 10 }, ArrowUp: { sq: Math.max(0.35, TR.sq - 0.05) }, ArrowDown: { sq: Math.min(1, TR.sq + 0.05) } }[e.key];
-    if (m) { e.preventDefault(); Object.assign(TR, m); trUpdate(true); }
+    if (m) { e.preventDefault(); trTurn(m); trUpdate(true); }
   }
 
   // ── the land (canvas) ─────────────────────────────────────────────────
@@ -3556,22 +3626,26 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     g.setTransform(dpr * V.sc, 0, 0, dpr * V.sc, -V.X0 * V.sc * dpr, -V.Y0 * V.sc * dpr);
     if (P.is3) {
       // Grid-line mountains: each corner raised by crowding, drawn back to front so near hills hide far ones.
-      // grid 12 px at the full view, finer when zoomed in (down to 4 px); only cells that land in view are drawn
-      const G = Math.max(4, 12 / Math.sqrt(TR.zoom)), nx = Math.round(600 / G), ny = Math.round(444 / G), H = [], PJ = [];
+      // grid 12 px at the full view, finer when zoomed in; only the part of the land that can be in view is computed
+      const G = Math.max(0.6, 12 / Math.pow(TR.zoom, 0.75));
+      const cs8 = [[V.X0, V.Y0], [V.X0 + V.w, V.Y0], [V.X0, V.Y0 + V.h], [V.X0 + V.w, V.Y0 + V.h]].flatMap(([X, Y]) => [P.inv(X, Y, 0), P.inv(X, Y, P.K)]);
+      const gx0 = Math.max(0, Math.floor(Math.min(...cs8.map(c => c[0])) / G) - 2), gx1 = Math.min(Math.round(600 / G), Math.ceil(Math.max(...cs8.map(c => c[0])) / G) + 2);
+      const gy0 = Math.max(0, Math.floor(Math.min(...cs8.map(c => c[1])) / G) - 2), gy1 = Math.min(Math.round(444 / G), Math.ceil(Math.max(...cs8.map(c => c[1])) / G) + 2);
+      const nx = Math.max(0, gx1 - gx0), ny = Math.max(0, gy1 - gy0), H = [], PJ = [];
       for (let j = 0; j <= ny; j++) { H.push(new Float32Array(nx + 1)); PJ.push([]);
-        for (let i = 0; i <= nx; i++) { H[j][i] = trDens(i * G, j * G); PJ[j].push(P.proj(i * G, j * G, H[j][i] * P.K)); } }
+        for (let i = 0; i <= nx; i++) { const x = (gx0 + i) * G, y = (gy0 + j) * G; H[j][i] = trDens(x, y); PJ[j].push(P.proj(x, y, H[j][i] * P.K)); } }
       const vx0 = V.X0 - 20, vx1 = V.X0 + V.w + 20, vy0 = V.Y0 - 20, vy1 = V.Y0 + V.h + 20, q = [];
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         const c4 = [PJ[j][i], PJ[j][i + 1], PJ[j + 1][i + 1], PJ[j + 1][i]];
         if (c4.every(c => c[0] < vx0) || c4.every(c => c[0] > vx1) || c4.every(c => c[1] < vy0) || c4.every(c => c[1] > vy1)) continue;
-        q.push([i, j, P.depth((i + 0.5) * G, (j + 0.5) * G)]); }
+        q.push([i, j, P.depth((gx0 + i + 0.5) * G, (gy0 + j + 0.5) * G)]); }
       q.sort((u, v) => u[2] - v[2]);
       g.lineWidth = 0.6 / V.sc; g.lineJoin = 'round';  // hairlines stay thin on screen at any zoom
       for (const [i, j] of q) {
         const cs = [PJ[j][i], PJ[j][i + 1], PJ[j + 1][i + 1], PJ[j + 1][i]];
         const hm = (H[j][i] + H[j][i + 1] + H[j + 1][i] + H[j + 1][i + 1]) / 4, t = Math.min(1, hm * 1.2);
         let col = [22 + 30 * t, 24 + 36 * t, 30 + 36 * t];
-        if (shadeAt) { const s = shadeAt((i + 0.5) * G, (j + 0.5) * G), a = 0.75 * s * s * Math.min(1, hm / 0.25);
+        if (shadeAt) { const s = shadeAt((gx0 + i + 0.5) * G, (gy0 + j + 0.5) * G), a = 0.75 * s * s * Math.min(1, hm / 0.25);
           col = col.map((c, k) => c + ([185, 140, 255][k] - c) * a); }
         g.beginPath(); g.moveTo(cs[0][0], cs[0][1]); for (let k = 1; k < 4; k++) g.lineTo(cs[k][0], cs[k][1]); g.closePath();
         g.fillStyle = `rgb(${col.map(Math.round).join(',')})`; g.fill();
@@ -3580,7 +3654,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     } else {
       // Contour bands from above: cells filled by height band, rings traced with marching squares.
       // cells about 5 screen px at any zoom, over the visible window only (i0 / j0 = first column / row in view)
-      const G = Math.max(1.25, 5 / TR.zoom), i0 = Math.floor(V.X0 / G) - 1, j0 = Math.floor(V.Y0 / G) - 1;
+      const G = 5 / TR.zoom, i0 = Math.floor(V.X0 / G) - 1, j0 = Math.floor(V.Y0 / G) - 1;
       const nx = Math.ceil(V.w / G) + 3, ny = Math.ceil(V.h / G) + 3, H = [];
       for (let j = 0; j <= ny; j++) { H.push(new Float32Array(nx + 1)); for (let i = 0; i <= nx; i++) H[j][i] = trDens((i0 + i) * G, (j0 + j) * G); }
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -3651,7 +3725,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const iz = 1 / TR.zoom, out = [];
     out.push(...[[0, 220, 600, 220], [300, 0, 300, 440]].map(([x1, y1, x2, y2]) => { const u = P.proj(x1, y1, 0), v = P.proj(x2, y2, 0);
       return `<line x1="${trF(u[0])}" y1="${trF(u[1])}" x2="${trF(v[0])}" y2="${trF(v[1])}" stroke="#fff" stroke-opacity="0.25" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`; }));
-    TR._fit = [];
+    TR._fit = []; TR._fitAB = [];
     if (pr.ok && P.is3) {   // the mix line's shadow on the ground
       const tr = Array.from({ length: 21 }, (_, i) => { const g = i / 20, r = P.P2(xyA[0] + (xyB[0] - xyA[0]) * g, xyA[1] + (xyB[1] - xyA[1]) * g); return trF(r[0]) + ',' + trF(r[1]); }).join(' ');
       out.push(`<polyline points="${tr}" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round"/>`);
@@ -3679,7 +3753,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const cvOf = new Map(cvs ? cvs.map(o => [o.n.show, o.v]) : []);
     for (const n of here.slice().sort((u, v) => (u.show === state.a || u.show === state.b) - (v.show === state.a || v.show === state.b))) {
       const [x, y] = trXY(n), q = P.P2(x, y), isA = n.show === state.a, isB = n.show === state.b, thin = isThin(n);
-      if (isA || isB) TR._fit.push(q);
+      if (isA || isB) { TR._fit.push(q); TR._fitAB.push(q); }
       const cvv = cvOf.get(n.show);
       const fill = isA ? css('--a') : isB ? css('--b') : thin ? '#14161B' : cvv !== undefined ? shadeCol((cvv - cvs.lo) / ((cvs.hi - cvs.lo) || 1)) : '#C9CDD4';
       out.push(`<circle data-show="${esc(n.show)}" cx="${trF(q[0])}" cy="${trF(q[1])}" r="${((isA || isB ? 7 : 4.5) * iz).toFixed(2)}" fill="${fill}" stroke="${thin && !isA && !isB ? '#C9CDD4' : '#14161B'}" stroke-width="1.5" vector-effect="non-scaling-stroke"${thin && !isA && !isB ? ' stroke-dasharray="2 2"' : ''} style="cursor:pointer"/>`);
@@ -3701,10 +3775,17 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     // ── names as page text that follow the land (they avoid each other; A and B always show) ──
     const halo = 'text-shadow:0 0 3px #14161B,0 0 3px #14161B,0 0 2px #14161B';
     const placed = [], tags = [];
+    document.getElementById('trNames').value = TR.names;
+    // Names: A and B always; "All" writes every name that fits; "Where there is room" only names whose dot has no other dot
+    // within 56 px on screen (so more appear as you zoom in); "Auto" = All at the fitted views (first open, This period), else room.
+    const allNames = TR.names === 'all' || (TR.names === 'auto' && TR.autoFit);
+    const scrOf = new Map(here.map(n => { const q = P.P2(...trXY(n)); return [n.show, V.scr(q[0], q[1])]; }));
+    const roomy = n => { const a = scrOf.get(n.show); return here.every(m => m === n || Math.hypot(scrOf.get(m.show)[0] - a[0], scrOf.get(m.show)[1] - a[1]) >= 56); };
     here.slice().sort((u, v) => ((v.show === state.a || v.show === state.b) - (u.show === state.a || u.show === state.b)) || (trDens(...trXY(v)) - trDens(...trXY(u))))
       .forEach(n => {
         const key2 = n.show === state.a || n.show === state.b, q = P.P2(...trXY(n)), [sx, sy] = V.scr(q[0], q[1]);
         if (sx < -20 || sx > TR_PW + 20 || sy < -10 || sy > TR_PH + 10) return;
+        if (!key2 && !allNames && !roomy(n)) return;
         const nm = short(n.show) + (n.n < 15 ? ` (n=${n.n}${isThin(n) ? ', rough' : ''})` : ''), fs = key2 ? 13 : 11, wd = nm.length * fs * 0.56;
         const hit = bx => placed.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
         let bx = [sx + 9, sy - 8, sx + 9 + wd, sy + 8];
@@ -3745,13 +3826,14 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (TR._first !== undefined && TR._first !== first && Math.abs(hz(d1) - hz(d2)) < 0.12) first = TR._first;
     TR._first = first;
     const arrow = (d, rot) => `<svg width="21" height="14" viewBox="0 0 28 18" aria-hidden="true" style="transform:rotate(${(Math.atan2(d[1], d[0]) * 180 / Math.PI - rot).toFixed(1)}deg)"><path d="M3 9 H22 M15 3 L23 9 L15 15" fill="none" stroke="#1B2230" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const AXID = { '0neg': 'axL', '0pos': 'axR', '1pos': 'axT', '1neg': 'axB' };
     const place = (k, side, d, onSides) => {
-      const [t, isAi] = ttl(k, side), w = isAi ? wds(k, side) : '';
+      const [t, isAi] = ttl(k, side), w = isAi ? wds(k, side) : '', ax = AXID[k + side];
       const body = `<b>${esc(t)}</b>${isAi ? ' <span class="trAi">AI</span>' : ''}`;
       if (onSides) { const right = d[0] >= 0, ex = right ? TR_PW : 0, yy = Math.max(70, Math.min(340, PC[1] + d[1] * (ex - PC[0]) / (d[0] || 1e-6))) + 36;
-        return `<div class="trEdge" style="top:${yy.toFixed(0)}px;left:${right ? 617 : 19}px;transform:translate(-50%,-50%) rotate(${right ? 90 : -90}deg)">${body}${arrow(d, right ? 90 : -90)}${w ? `<br><i>${esc(w)}</i>` : ''}</div>`; }
+        return `<button type="button" class="trEdge" data-ax="${ax}" style="top:${yy.toFixed(0)}px;left:${right ? 617 : 19}px;transform:translate(-50%,-50%) rotate(${right ? 90 : -90}deg)">${body}${arrow(d, right ? 90 : -90)}${w ? `<br><i>${esc(w)}</i>` : ''}</button>`; }
       const down = d[1] >= 0, ey = down ? TR_PH : 0, xx = Math.max(110, Math.min(450, PC[0] + d[0] * (ey - PC[1]) / (d[1] || 1e-6))) + 38;
-      return `<div class="trEdge" style="left:${xx.toFixed(0)}px;top:${down ? 464 : 18}px;transform:translate(-50%,-50%)">${body}${arrow(d, 0)}${w ? `<br><i>${esc(w)}</i>` : ''}</div>`;
+      return `<button type="button" class="trEdge" data-ax="${ax}" style="left:${xx.toFixed(0)}px;top:${down ? 464 : 18}px;transform:translate(-50%,-50%)">${body}${arrow(d, 0)}${w ? `<br><i>${esc(w)}</i>` : ''}</button>`;
     };
     document.getElementById('trEdges').innerHTML = place(0, 'neg', [-d1[0], -d1[1]], first) + place(0, 'pos', d1, first) +
       place(1, 'pos', d2, !first) + place(1, 'neg', [-d2[0], -d2[1]], !first);
@@ -3885,6 +3967,55 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         (it ? `<p class="trKind">${kindTxt[it.kind]}${typeof it.sc === 'number' ? ` <span class="small">(closeness ${it.sc.toFixed(2)}; this show’s usual ${r.md}, top tenth ${r.p90})</span>` : ''}</p>${trQuote(src.texts[it.i], L, w)}` : '<p class="small">No passages.</p>') + '</div>';
     });
   }
+  // Word chart of the drawer, drawn from TR._dctx so zooming redraws only the chart.
+  function trDChartSvg() {
+    const c = TR._dctx; if (!c) return '';
+    const { rows, sel, top3, extremes, colOf, lean, V0, V1, A, Bn } = c;
+    const half = (V1 - V0) / 2 / TR.dz;
+    const lo = v => Math.max(V0, Math.min(V1 - 2 * half, v - half));
+    const a0 = lo(TR.dcx), a1 = a0 + 2 * half, b0 = lo(TR.dcy), b1 = b0 + 2 * half;
+    TR.dcx = a0 + half; TR.dcy = b0 + half;
+    TR._dwin = { a0, a1, b0, b1 };
+    const X = v => 70 + (v - a0) / (a1 - a0) * 530, Y = v => 460 - (v - b0) / (b1 - b0) * 450;
+    const inView = r => r.ca >= a0 && r.ca <= a1 && r.cb >= b0 && r.cb <= b1;
+    const guides = [[1, 'equally close', '#4B5363', ''], [1.5, '1.5× closer to B', css('--b'), '6 5'], [2, '2× closer to B', css('--b'), '2 4'],
+      [1 / 1.5, '1.5× closer to A', css('--a'), '6 5'], [1 / 2, '2× closer to A', css('--a'), '2 4']].map(([r, label, col, dash]) => {
+      const xs = Math.max(a0, b0 / r), xe = Math.min(a1, b1 / r);
+      if (xe <= xs) return '';
+      return `<line x1="${trF(X(xs))}" y1="${trF(Y(xs * r))}" x2="${trF(X(xe))}" y2="${trF(Y(xe * r))}" stroke="${col}" stroke-width="1.3"${dash ? ` stroke-dasharray="${dash}"` : ''}/>` +
+        `<text x="${trF(X(xe) - 6)}" y="${trF(Y(xe * r) + (r >= 1 ? 14 : -6))}" text-anchor="end" font-size="12" fill="${col}" style="paint-order:stroke;stroke:#FBFBF8;stroke-width:4px">${label}</text>`;
+    }).join('');
+    // each word: a visible dot plus a wider invisible target; the top 3 words at the pin get a numbered ring
+    const dots = rows.filter(inView).map(r => { const x = X(r.ca), y = Y(r.cb), on = r.w === sel, k = top3.indexOf(r.w);
+      return (k >= 0 ? `<circle cx="${trF(x)}" cy="${trF(y)}" r="12" fill="none" stroke="#1B2230" stroke-width="2" pointer-events="none"/>` +
+          `<text x="${trF(x - 12)}" y="${trF(y - 10)}" text-anchor="end" font-size="11" font-weight="700" fill="#1B2230" style="paint-order:stroke;stroke:#FBFBF8;stroke-width:3px;pointer-events:none">${k + 1}</text>` : '') +
+        `<g class="trDot" data-tr="dword" data-w="${esc(r.w)}" data-ca="${r.ca.toFixed(2)}" data-cb="${r.cb.toFixed(2)}" style="cursor:pointer">` +
+        `<circle cx="${trF(x)}" cy="${trF(y)}" r="13" fill="transparent"/><circle class="v" cx="${trF(x)}" cy="${trF(y)}" r="${on ? 8 : 6}" fill="${colOf(r)}" stroke="${on ? '#1B2230' : '#fff'}" stroke-width="${on ? 2 : 1.5}"/></g>`; }).join('');
+    // labels: selected and ringed words first, then the most one-sided (zoomed in: every word in view that fits); overlaps try the left side, else are left out
+    const placedL = [], hitL = bx => placedL.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
+    const labels = rows.filter(r => inView(r) && (TR.dz > 1.05 || r.w === sel || top3.includes(r.w) || extremes.has(r.w)))
+      .sort((u, v) => (v.w === sel) - (u.w === sel) || top3.includes(v.w) - top3.includes(u.w) || extremes.has(v.w) - extremes.has(u.w) || Math.abs(lean(v)) - Math.abs(lean(u)))
+      .map(r => { const on = r.w === sel, fs = on ? 15 : 13, wd = r.w.length * fs * 0.58, x = X(r.ca), y = Y(r.cb);
+        let bx = [x + 10, y - 9, x + 10 + wd, y + 7], anc = 'start';
+        if (hitL(bx)) { bx = [x - 10 - wd, y - 9, x - 10, y + 7]; anc = 'end'; }
+        if (hitL(bx) && !on && !top3.includes(r.w)) return '';
+        placedL.push(bx);
+        return `<text x="${trF(anc === 'start' ? x + 10 : x - 10)}" y="${trF(y + 5)}" text-anchor="${anc}" font-size="${fs}" font-weight="${on ? 700 : 500}" fill="#1B2230" style="paint-order:stroke;stroke:#FBFBF8;stroke-width:4px;pointer-events:none">${esc(r.w)}</text>`; }).join('');
+    const zoomNote = TR.dz > 1.05 ? `<text x="596" y="26" text-anchor="end" font-size="12" fill="#5A6170">zoomed ${TR.dz.toFixed(1)}×</text>` : '';
+    return `<div class="trDTip" id="trDTip" hidden></div><svg class="trDChart" viewBox="0 0 620 520" role="img" aria-label="Each word placed by how close it is to each show's use of the term">` +
+      `<defs><clipPath id="trDClip"><rect x="70" y="10" width="530" height="450"/></clipPath></defs>` +
+      `<rect x="70" y="10" width="530" height="450" fill="#FBFBF8" stroke="#E2E4DE"/><g clip-path="url(#trDClip)">${guides}${dots}${labels}</g>${zoomNote}` +
+      `<text x="335" y="500" text-anchor="middle" font-size="13" font-weight="600" fill="#1F5FAE">Closeness to A · ${esc(short(A))}’s language →</text>` +
+      `<text transform="translate(26 235) rotate(-90)" text-anchor="middle" font-size="13" font-weight="600" fill="#A9431B">Closeness to B · ${esc(short(Bn))}’s language →</text></svg>`;
+  }
+  // Zoom the drawer chart by f, keeping the value under (fx, fy) (0..1 across the plot) in place.
+  function trDZoom(f, fx = 0.5, fy = 0.5) {
+    const w = TR._dwin; if (!w) return;
+    const z = Math.max(1, Math.min(8, TR.dz * f)); if (z === TR.dz) return;
+    const vx = w.a0 + fx * (w.a1 - w.a0), vy = w.b0 + fy * (w.b1 - w.b0), k = TR.dz / z;
+    TR.dcx = vx + (TR.dcx - vx) * k; TR.dcy = vy + (TR.dcy - vy) * k; TR.dz = z;
+    const box = document.getElementById('trDWrap'); if (box) box.innerHTML = trDChartSvg();
+  }
   // ── the drawer: the full comparison of the same pair, beside the map (H3) ──
   function trDrawer(pr, words) {
     const el = document.getElementById('trDrawer'), p = pr.p, A = state.a, Bn = state.b;
@@ -3903,40 +4034,21 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       else el.innerHTML = head + '<p class="small">No word chart is stored for this pair this period.</p>';
       return;
     }
-    const here = words.rows[0] ? words.rows[0].w : null;
+    const top3 = words.rows.slice(0, 3).map(r => r.w).filter(w => rows.some(r => r.w === w)), here = top3[0] || null;
     const lean = r => Math.log(r.cb / r.ca);
     const order = rows.slice().sort((u, v) => Math.max(v.ca, v.cb) - Math.max(u.ca, u.cb));
-    const sel = TR.dw && rows.some(r => r.w === TR.dw) ? TR.dw : here && rows.some(r => r.w === here) ? here : order[0].w;
+    const sel = TR.dw && rows.some(r => r.w === TR.dw) ? TR.dw : TR.word && rows.some(r => r.w === TR.word) ? TR.word : here || order[0].w;
     const extremes = new Set(rows.slice().sort((u, v) => Math.abs(lean(v)) - Math.abs(lean(u))).slice(0, 6).map(r => r.w));
     const colOf = r => lean(r) < -0.15 ? css('--a') : lean(r) > 0.15 ? css('--b') : '#8A93A3';
-    // value space: the same range on both axes, from the data
+    // value space: the same range on both axes, from the data; the drawer zoom (TR.dz, centre TR.dcx / TR.dcy) shows part of it
     const vals = rows.flatMap(r => [r.ca, r.cb]), V0 = Math.max(0, Math.floor(Math.min(...vals) * 20) / 20), V1 = Math.min(1, Math.ceil(Math.max(...vals) * 20) / 20 + 0.02);
-    const X = v => 70 + (v - V0) / (V1 - V0) * 530, Y = v => 460 - (v - V0) / (V1 - V0) * 450;
-    const guides = [[1, 'equally close', '#4B5363', ''], [1.5, '1.5× closer to B', css('--b'), '6 5'], [2, '2× closer to B', css('--b'), '2 4'],
-      [1 / 1.5, '1.5× closer to A', css('--a'), '6 5'], [1 / 2, '2× closer to A', css('--a'), '2 4']].map(([r, label, col, dash]) => {
-      const xs = Math.max(V0, V0 / r), xe = Math.min(V1, V1 / r);
-      if (xe <= xs) return '';
-      return `<line x1="${trF(X(xs))}" y1="${trF(Y(xs * r))}" x2="${trF(X(xe))}" y2="${trF(Y(xe * r))}" stroke="${col}" stroke-width="1.3"${dash ? ` stroke-dasharray="${dash}"` : ''}/>` +
-        `<text x="${trF(X(xe) - 6)}" y="${trF(Y(xe * r) + (r >= 1 ? 14 : -6))}" text-anchor="end" font-size="12" fill="${col}" style="paint-order:stroke;stroke:#FBFBF8;stroke-width:4px">${label}</text>`;
-    }).join('');
-    const dots = rows.map(r => { const x = X(r.ca), y = Y(r.cb), on = r.w === sel;
-      return (r.w === here ? `<circle cx="${trF(x)}" cy="${trF(y)}" r="12" fill="none" stroke="#1B2230" stroke-width="2"/>` : '') +
-        `<circle data-tr="dword" data-w="${esc(r.w)}" cx="${trF(x)}" cy="${trF(y)}" r="${on ? 8 : 6}" fill="${colOf(r)}" stroke="#fff" stroke-width="1.5" style="cursor:pointer"><title>${esc(r.w)}: closeness to A ${r.ca.toFixed(2)}, to B ${r.cb.toFixed(2)}</title></circle>`; }).join('');
-    // labels: selected and ringed words first, then the most one-sided; a label that would overlap another tries the left side, else is left out
-    const placedL = [], hitL = bx => placedL.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
-    const labels = rows.filter(r => r.w === sel || r.w === here || extremes.has(r.w))
-      .sort((u, v) => (v.w === sel) - (u.w === sel) || (v.w === here) - (u.w === here) || Math.abs(lean(v)) - Math.abs(lean(u)))
-      .map(r => { const on = r.w === sel, fs = on ? 15 : 13, wd = r.w.length * fs * 0.58, x = X(r.ca), y = Y(r.cb);
-        let bx = [x + 10, y - 9, x + 10 + wd, y + 7], anc = 'start';
-        if (hitL(bx)) { bx = [x - 10 - wd, y - 9, x - 10, y + 7]; anc = 'end'; }
-        if (hitL(bx) && !on && r.w !== here) return '';
-        placedL.push(bx);
-        return `<text x="${trF(anc === 'start' ? x + 10 : x - 10)}" y="${trF(y + 5)}" text-anchor="${anc}" font-size="${fs}" font-weight="${on ? 700 : 500}" fill="#1B2230" style="paint-order:stroke;stroke:#FBFBF8;stroke-width:4px;pointer-events:none">${esc(r.w)}</text>`; }).join('');
-    const chart = `<svg class="trDChart" viewBox="0 0 620 520" role="img" aria-label="Each word placed by how close it is to each show's use of the term">` +
-      `<rect x="70" y="10" width="530" height="450" fill="#FBFBF8" stroke="#E2E4DE"/>${guides}${dots}${labels}` +
-      `<text x="335" y="500" text-anchor="middle" font-size="13" font-weight="600" fill="#1F5FAE">Closeness to A · ${esc(short(A))}’s language →</text>` +
-      `<text transform="translate(26 235) rotate(-90)" text-anchor="middle" font-size="13" font-weight="600" fill="#A9431B">Closeness to B · ${esc(short(Bn))}’s language →</text></svg>` +
-      `<details class="trHelp"><summary>How to read this chart</summary><p>Each dot is a word, placed by how close it is to how A talks about the term (across) and how B does (up). Words above the diagonal describe B better, below it A; the dashed lines mark 1.5× and 2× closer. Labels show for the most one-sided words, the selected word and the ringed word, which is the top word where the pin stands. Click a word to read it in use and to shade the land by it.</p></details>`;
+    const dkey = `${A}|${Bn}|${p}`;
+    if (TR._dkey !== dkey) { TR._dkey = dkey; TR.dz = 1; TR.dcx = TR.dcy = (V0 + V1) / 2; }
+    TR._dctx = { rows, sel, top3, extremes, colOf, lean, V0, V1, A, Bn };
+    const chart = `<div class="trDWrap" id="trDWrap">${trDChartSvg()}</div>` +
+      `<div class="trDZoom"><div class="trSeg" role="group" aria-label="Zoom the word chart"><button type="button" data-tr="dzin" aria-label="Zoom in">+</button><button type="button" data-tr="dzout" aria-label="Zoom out">−</button><button type="button" data-tr="dzreset">Reset</button></div><span class="small">Or hold Ctrl and scroll over the chart; drag to move when zoomed in.</span></div>` +
+      (top3.length ? `<div class="trTop3"><span class="small">Top words at the pin (ringed):</span>${top3.map((w, k) => `<button type="button" data-tr="dword" data-w="${esc(w)}" aria-pressed="${w === sel}">${k + 1} · ${esc(w)}</button>`).join('')}<span class="small">Pick one to read it and to shade the land by it.</span></div>` : '') +
+      `<details class="trHelp"><summary>How to read this chart</summary><p>Each dot is a word, placed by how close it is to how A talks about the term (across) and how B does (up). Words above the diagonal describe B better, below it A; the dashed lines mark 1.5× and 2× closer. Labels show for the most one-sided words, the selected word and the ringed words, which are the top three words where the pin stands (numbered). Point at any dot to see its word; click it to read it in use and to shade the land by it. Zoom with + and −, or hold Ctrl and scroll over the chart; zoomed in, every word in view is labelled where it fits, and you can drag to move around.</p></details>`;
     const PG = 6, pages = Math.ceil(order.length / PG), wp = TR.dwp % pages;
     const chips = `<div class="trPager"><button type="button" data-tr="dwb" aria-label="Previous words">◀</button><span class="small"><b>Word list ${wp * PG + 1}–${Math.min(order.length, wp * PG + PG)} of ${order.length}</b></span><button type="button" data-tr="dwn" aria-label="Next words">▶</button></div>` +
       `<div class="trChips">${order.slice(wp * PG, wp * PG + PG).map(r => `<button type="button" data-tr="dword" data-w="${esc(r.w)}" style="border-color:${colOf(r)};${r.w === sel ? `background:${colOf(r)};color:#fff` : ''}">${esc(r.w)}</button>`).join('')}</div>`;
@@ -3986,6 +4098,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     trBuild(); trUpdate();
   }
   document.getElementById('trToShows').addEventListener('click', () => setMode('shows'));
+  // "Show AI labels anyway" (in an edge popup or section 3) also redraws the terrain's edge titles.
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-aifit]')) setTimeout(() => trUpdate(), 0); });
   document.getElementById('trOn').addEventListener('change', e => {
     TR.on = e.target.checked;
     try { localStorage.setItem('terrainView', TR.on ? '1' : '0'); } catch (err) {}
