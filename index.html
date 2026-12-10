@@ -795,6 +795,27 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trDZoom { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .trDZoom .trSeg button { min-height: 40px; }
 .trDChart { touch-action: pan-y; }
+.trTools { flex-wrap: nowrap; }
+@media (max-width: 700px) { .trTools { flex-wrap: wrap; } }
+.trSel2 select { max-width: 170px; }
+.trDisp { position: relative; }
+.trDisp summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; padding: 0 12px; border: 1px solid #B9BDB5; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.trDisp summary::-webkit-details-marker { display: none; }
+.trDisp summary::after { content: " ▾"; }
+.trDisp[open] summary::after { content: " ▴"; }
+.trDispBox { position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; width: 280px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgba(27,34,48,.18); }
+.trDispBox .trSel2 { justify-content: space-between; }
+.trDispBox p { margin: 0; }
+.trZoom { position: absolute; left: 10px; top: 10px; z-index: 2; display: flex; border-radius: 8px; overflow: hidden; border: 1px solid #3A3F47; background: rgba(20,22,27,.88); }
+.trZoom button { font: inherit; font-size: 13px; min-height: 34px; min-width: 34px; padding: 0 9px; border: none; background: transparent; color: #E6E8EB; cursor: pointer; }
+.trZoom button + button { border-left: 1px solid #3A3F47; }
+.trZoom button:hover { background: #2A2E36; }
+.trTools > * { flex-shrink: 0; }
+.trTools .trGrow { flex-shrink: 1; min-width: 0; }
+.trTools .trSeg button { white-space: nowrap; }
+.tr3d input { width: 76px; }
+.trTools { gap: 6px; }
+.trTools .trSel2 select { max-width: 160px; }
 </style>
 </head>
 <body>
@@ -3288,6 +3309,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // drawer chart: instant hover labels, rings on the top 3 words at the pin, pick which one shades the land;
   // edge titles open the same word / AI-reading popup as section 3's map; Names menu (Auto / With room / All).
   // Ctrl + scroll zooms the map toward the pointer; the drawer chart zooms too (+ / − / Reset, Ctrl + scroll, drag to move).
+  // terrain layout (2026-12-10, apply_terrain_layout.py): one toolbar row like section 3 (Map type + Display settings), zoom buttons on the map.
   // Measures vocabulary similarity, never stance. Height = crowding of the solid shows (8+ episodes),
   // fixed across periods and ordinal only. The mix line is a weighted average of the two shows' averages.
   const TR = { on: false, view: window.innerWidth < 760 ? 'flat' : '3d', rot: -5, sq: 0.85, zoom: 1, vx: 0, vy: 0,
@@ -3417,21 +3439,20 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
             </div>
             <span class="tr3d">
               <button type="button" data-tr="rot" aria-label="Turn the land" title="Turn the land. Hold Ctrl and drag (or Ctrl + arrow keys) to turn and tilt freely.">⟳</button>
-              <label for="trAngle">Angle</label><input id="trAngle" type="range" min="35" max="100" step="5">
+              <input id="trAngle" type="range" min="35" max="100" step="5" aria-label="Angle" title="Angle: from tilted to straight down">
             </span>
             <span class="trGrow"></span>
             <label class="trSel2">Map <select id="trMapMode" title="Similarity map: where each show sits among all the shows. Relative to the group: each show measured from that period's group average, which removes what all the shows did together.">
-              <option value="overall">Similarity map</option><option value="centred">Relative to the group</option></select></label>
-            <label class="trSel2">Trail <select id="trTrail" title="How many earlier periods to draw for shows A and B">
-              <option value="all">All periods</option><option value="4">Last 4</option><option value="2">Last 2</option><option value="1">Last 1</option><option value="0">None</option></select></label>
-            <label class="trSel2">Names <select id="trNames" title="Which show names are written on the map. Point at any dot for its name.">
-              <option value="auto">Auto</option><option value="room">Where there is room</option><option value="all">All</option></select></label>
-            <div class="trSeg" role="group" aria-label="Zoom">
-              <button type="button" data-tr="zin" aria-label="Zoom in">+</button><button type="button" data-tr="zout" aria-label="Zoom out">−</button>
-              <button type="button" data-tr="period" title="Zoom to the shows on the map this period (the frame itself stays the same in every period)">This period</button>
-              <button type="button" data-tr="fit" title="Zoom in on the two picked shows (All shows the whole map, paths included)">Fit A–B</button>
-              <button type="button" data-tr="all" title="Back to the whole map">All</button>
-            </div>
+              <option value="overall">Similarity map</option><option value="centred">Relative to group</option></select></label>
+            <details class="trDisp" id="trDisp"><summary title="Display settings: trail and names">Display</summary>
+              <div class="trDispBox">
+                <label class="trSel2">Trail <select id="trTrail" title="How many earlier periods to draw for shows A and B">
+                  <option value="all">All periods</option><option value="4">Last 4</option><option value="2">Last 2</option><option value="1">Last 1</option><option value="0">None</option></select></label>
+                <label class="trSel2">Names <select id="trNames" title="Which show names are written on the map. Point at any dot for its name.">
+                  <option value="auto">Auto</option><option value="room">Where there is room</option><option value="all">All</option></select></label>
+                <p class="small">Names, Auto: every name when the map is fitted (first open, This period); after you zoom or move, only names with room around them. Point at any dot for its name.</p>
+              </div>
+            </details>
           </div>
           <div class="trBox" id="trBox"><div class="trBoxIn" id="trBoxIn">
             <div class="trEdges" id="trEdges"></div>
@@ -3440,6 +3461,12 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
               <svg id="trSvg" width="${TR_PW}" height="${TR_PH}" role="img" tabindex="0" aria-label="Terrain map of the shows; high ground is where many shows talk alike"></svg>
               <div id="trTags" aria-hidden="true"></div>
               <div class="trTip" id="trTip" hidden></div>
+              <div class="trZoom" role="group" aria-label="Zoom the map">
+                <button type="button" data-tr="zin" aria-label="Zoom in" title="Zoom in (or hold Ctrl and scroll over the map)">+</button><button type="button" data-tr="zout" aria-label="Zoom out" title="Zoom out">−</button>
+                <button type="button" data-tr="period" title="Zoom to the shows on the map this period (the frame itself stays the same in every period)">This period</button>
+                <button type="button" data-tr="fit" title="Zoom in on the two picked shows (All shows the whole map, paths included)">Fit A–B</button>
+                <button type="button" data-tr="all" title="Back to the whole map">All</button>
+              </div>
               <div class="trKeeps" id="trKeeps" title="The flat map keeps this share of the differences between shows; the rest is lost when 100 dimensions are squeezed into two."></div>
               <div class="trNote" id="trMapNote" hidden></div>
               <div class="trMix">
@@ -3529,6 +3556,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     document.getElementById('trAngle').addEventListener('input', e => { trTurn({ sq: +e.target.value / 100 }); trUpdate(); });
     // Map type and trail are the same settings as section 3's menus, so the two views stay in step.
     document.getElementById('trMapMode').addEventListener('change', e => { state.mapMode = e.target.value; fitted = false; TR.autoFit = true; render(); });
+    document.addEventListener('click', e => { const d = document.getElementById('trDisp'); if (d && d.open && !d.contains(e.target)) d.open = false; });
     document.getElementById('trNames').addEventListener('change', e => { TR.names = e.target.value; trUpdate(); });
     // Edge titles: pointing at one (or clicking, or tabbing to it) opens the same popup as section 3's edge labels.
     const edges = el.querySelector('#trEdges');
@@ -3776,6 +3804,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const halo = 'text-shadow:0 0 3px #14161B,0 0 3px #14161B,0 0 2px #14161B';
     const placed = [], tags = [];
     document.getElementById('trNames').value = TR.names;
+    let mixTag = null;   // the mix line's own label goes into the overlap check before the names (A and B still always show)
+    if (pr.ok) { const hA = trDens(...xyA) * P.K, hB = trDens(...xyB) * P.K, mm = P.proj((xyA[0] + xyB[0]) / 2, (xyA[1] + xyB[1]) / 2, (hA + hB) / 2), [mx, my] = V.scr(mm[0], mm[1]);
+      if (mx > 0 && mx < TR_PW && my > 0 && my < TR_PH) { const bx = [mx + 10, my + 6, mx + 10 + 170, my + 22]; placed.push(bx);
+        mixTag = `<span style="text-shadow:0 0 3px #14161B,0 0 3px #14161B,0 0 2px #14161B;left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:11px;font-style:italic;color:#C9CDD4">mix line: a blend, not a show</span>`; } }
     // Names: A and B always; "All" writes every name that fits; "Where there is room" only names whose dot has no other dot
     // within 56 px on screen (so more appear as you zoom in); "Auto" = All at the fitted views (first open, This period), else room.
     const allNames = TR.names === 'all' || (TR.names === 'auto' && TR.autoFit);
@@ -3794,8 +3826,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         placed.push(bx);
         tags.push(`<span style="${halo};left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:${fs}px;font-weight:${key2 ? 700 : 500};color:${n.show === state.a ? '#8DBBFF' : n.show === state.b ? '#FFAE85' : '#E6E8EB'}">${esc(nm)}</span>`);
       });
-    if (pr.ok) { const hA = trDens(...xyA) * P.K, hB = trDens(...xyB) * P.K, mm = P.proj((xyA[0] + xyB[0]) / 2, (xyA[1] + xyB[1]) / 2, (hA + hB) / 2), [mx, my] = V.scr(mm[0], mm[1]);
-      if (mx > 0 && mx < TR_PW && my > 0 && my < TR_PH) tags.push(`<span style="${halo};left:${(mx + 10).toFixed(0)}px;top:${(my + 6).toFixed(0)}px;font-size:11px;font-style:italic;color:#C9CDD4">mix line: a blend, not a show</span>`); }
+    if (mixTag) tags.push(mixTag);
     document.getElementById('trTags').innerHTML = tags.join('');
     trEdges(P);
     trTip();
