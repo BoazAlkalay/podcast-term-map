@@ -781,6 +781,8 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trChips { display: flex; flex-wrap: wrap; gap: 8px; }
 .trChips button { font: inherit; font-size: 14px; min-height: 44px; padding: 0 12px; border-radius: 22px; cursor: pointer; border: 1.5px solid; background: #fff; color: var(--text); }
 .trSel { margin: 4px 0 0; font-family: "Source Serif 4", Georgia, serif; font-size: 22px; font-style: italic; font-weight: 600; }
+.trSel2 { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 600; }
+.trSel2 select { font: inherit; font-weight: 500; min-height: 44px; padding: 0 6px; border: 1px solid #B9BDB5; border-radius: 8px; background: #fff; max-width: 190px; }
 </style>
 </head>
 <body>
@@ -3269,6 +3271,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // ── Terrain view (experimental, 2026-12-10; apply_terrain_view.py) ─────────────────────────
   // Design: canvas artboard H3 SlopeDrawer. Off by default; the switch sits at the top of section 3.
   // terrain drawer (2026-12-10, apply_terrain_drawer.py): "Full comparison" opens the pair's word chart and passages beside the map.
+  // terrain map type (2026-12-10, apply_terrain_maptype.py): Similarity map or Relative to the group (cx / cy), and a Trail menu.
   // Measures vocabulary similarity, never stance. Height = crowding of the solid shows (8+ episodes),
   // fixed across periods and ordinal only. The mix line is a weighted average of the two shows' averages.
   const TR = { on: false, view: window.innerWidth < 760 ? 'flat' : '3d', rot: -5, sq: 0.85, zoom: 1, vx: 0, vy: 0,
@@ -3277,23 +3280,31 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   try { TR.on = URLQ.get('terrain') === '1' || (URLQ.get('terrain') !== '0' && localStorage.getItem('terrainView') === '1'); } catch (e) {}
   const TR_W = 600, TR_H = 440, TR_PW = 560, TR_PH = 410;           // model space and the map panel (CSS px)
   const TR_LV = [0.10, 0.22, 0.36, 0.52, 0.68, 0.84];
+  const TR_ZMAX = 11;                                                   // + goes three notches past 4 (x1.4 each) for close-up exploring
   const TR_FILL = ['#1A1D23', '#20242B', '#272C33', '#2F353B', '#383F44', '#424A4E'];
-  // One fixed frame for every period: all placed cells of the bundle (overall similarity map, x / y).
-  const TR_FRAME = (() => {
-    const xs = NODES.map(n => n.x), ys = NODES.map(n => n.y);
+  // Map type: the overall similarity map (x / y) or relative to the group (cx / cy: each show minus that period's group average).
+  const trMk = () => state.mapMode === 'centred' && NODES.some(n => typeof n.cx === 'number') ? 'centred' : 'overall';
+  const trC = (n, mk) => mk === 'centred' ? [n.cx, n.cy] : [n.x, n.y];
+  const trHas = (n, mk) => { const c = trC(n, mk); return typeof c[0] === 'number' && typeof c[1] === 'number'; };
+  // One fixed frame per map type for every period: all placed cells of the bundle.
+  const TR_FRAMES = {};
+  const trFrame = mk => TR_FRAMES[mk] || (TR_FRAMES[mk] = (() => {
+    const cs = NODES.filter(n => trHas(n, mk)).map(n => trC(n, mk)), xs = cs.map(c => c[0]), ys = cs.map(c => c[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const s = Math.min((TR_W - 80) / ((x1 - x0) || 1), (TR_H - 70) / ((y1 - y0) || 1));
     return { s, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
-  })();
-  const trXY = n => [TR_W / 2 + (n.x - TR_FRAME.cx) * TR_FRAME.s, TR_H / 2 - (n.y - TR_FRAME.cy) * TR_FRAME.s];
+  })());
+  const trXY = n => { const mk = trMk(), F = trFrame(mk), c = trC(n, mk); return [TR_W / 2 + (c[0] - F.cx) * F.s, TR_H / 2 - (c[1] - F.cy) * F.s]; };
+  const trOnMap = n => trHas(n, trMk());
   const TR_BW = 30;                                                     // kernel width in model px (5% of the width)
-  const trSolidAt = p => NODES.filter(n => n.period === p && !isThin(n)).map(trXY);
+  const trSolidAt = p => NODES.filter(n => n.period === p && !isThin(n) && trOnMap(n)).map(trXY);
   const trRaw = (pts, x, y) => pts.reduce((t, q) => t + Math.exp(-((x - q[0]) ** 2 + (y - q[1]) ** 2) / (2 * TR_BW * TR_BW)), 0);
-  // Fixed scale: the highest crowding reached at any placed show in any period, so one height means the same everywhere.
-  const TR_MAX = (() => { let m = 1;
+  // Fixed scale per map type: the highest crowding reached at any placed show in any period, so one height means the same everywhere.
+  const TR_MAXES = {};
+  const trMax = () => { const mk = trMk(); if (!TR_MAXES[mk]) { let m = 1;
     for (const p of placedPeriods) { const pts = trSolidAt(p); for (const q of pts) m = Math.max(m, trRaw(pts, q[0], q[1])); }
-    return m; })();
-  let trPts = [], trPtsP = -1;
+    TR_MAXES[mk] = m; } return TR_MAXES[mk]; };
+  let trPts = [], trPtsP = '', TR_MAX = 1;
   const trDens = (x, y) => Math.min(1, trRaw(trPts, x, y) / TR_MAX);
 
   // Word vectors (snapshot wordvecs.js), loaded on first "shade the land".
@@ -3341,7 +3352,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
 
   // The pair on the map: shows A and B in this period (both must be placed for the mix line).
   function trPair() {
-    const p = state.p, A = state.a && nodeAt(state.a, p), Bn = state.b && nodeAt(state.b, p);
+    const p = state.p, on = n => n && trOnMap(n) ? n : null, A = state.a && on(nodeAt(state.a, p)), Bn = state.b && on(nodeAt(state.b, p));
     return { p, A, B: Bn, ok: !!(A && Bn) };
   }
   // Words at the pin, from this pair's own word chart (section 4's cloud: closeness of each word to each show).
@@ -3383,6 +3394,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
               <label for="trAngle">Angle</label><input id="trAngle" type="range" min="35" max="100" step="5">
             </span>
             <span class="trGrow"></span>
+            <label class="trSel2">Map <select id="trMapMode" title="Similarity map: where each show sits among all the shows. Relative to the group: each show measured from that period's group average, which removes what all the shows did together.">
+              <option value="overall">Similarity map</option><option value="centred">Relative to the group</option></select></label>
+            <label class="trSel2">Trail <select id="trTrail" title="How many earlier periods to draw for shows A and B">
+              <option value="all">All periods</option><option value="4">Last 4</option><option value="2">Last 2</option><option value="1">Last 1</option><option value="0">None</option></select></label>
             <div class="trSeg" role="group" aria-label="Zoom">
               <button type="button" data-tr="zin" aria-label="Zoom in">+</button><button type="button" data-tr="zout" aria-label="Zoom out">−</button>
               <button type="button" data-tr="period" title="Zoom to the shows on the map this period (the frame itself stays the same in every period)">This period</button>
@@ -3415,6 +3430,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
             <p>Solid blue and orange lines show where the two picked shows sat in the last four periods. In Flat they lie on the map. In 3D they float level with each show’s dot, with a short upright tick at each past point, because the land is drawn for this period only and those older positions do not sit on it.</p>
             <p>The dashed mix line runs straight between the two dots, above the land; the grey line under it is its shadow. Each point on it blends how the two shows talk, in the shares shown (70% A · 30% B is a weighted average of the two shows’ averages, counting A’s 70% and B’s 30%). The words at a point come from this pair’s own comparison in section 4. It is a mix of vocabulary, not a real show. The line on the map is a sketch: the distance under the map is measured in the full space, so a short line can still be a large difference.</p>
             <p>Height is fixed and only shows where shows crowd together: higher means more shows nearby, not a number to read off. Angle only moves the camera. Read exact positions in Flat.</p>
+            <p>Map: the Similarity map places each show among all the shows. Relative to the group measures each show from that period’s group average, which removes what all the shows did together (often the news cycle); the land and the paths are then drawn in that space. The pair’s words, passages and distance are the same in both, because the group average cancels out when two shows are compared. Trail sets how many earlier periods the paths show. Both menus are the same settings as in the normal map.</p>
           </details>
           <div class="trPaint" id="trPaint"></div>
         </div>
@@ -3455,6 +3471,9 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     </div>`;
     el.addEventListener('click', trClick);
     document.getElementById('trAngle').addEventListener('input', e => { TR.sq = +e.target.value / 100; trUpdate(); });
+    // Map type and trail are the same settings as section 3's menus, so the two views stay in step.
+    document.getElementById('trMapMode').addEventListener('change', e => { state.mapMode = e.target.value; fitted = false; TR.autoFit = true; render(); });
+    document.getElementById('trTrail').addEventListener('change', e => { state.trail = e.target.value; try { document.getElementById('trailSel').value = state.trail; } catch (err) {} render(); });
     document.getElementById('trPview').addEventListener('change', e => { TR.pview = e.target.value; TR.pp = 0; TR.wordUse = false; trUpdate(); });
     const svg = document.getElementById('trSvg');
     svg.addEventListener('pointerdown', trDown); svg.addEventListener('pointermove', trMove);
@@ -3478,7 +3497,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (a === 'period') TR.autoFit = true;
     if (a === 'flat' || a === '3d') TR.view = a;
     else if (a === 'rot') TR.rot += 20;
-    else if (a === 'zin') TR.zoom = Math.min(4, TR.zoom * 1.4);
+    else if (a === 'zin') TR.zoom = Math.min(TR_ZMAX, TR.zoom * 1.4);
     else if (a === 'zout') { TR.zoom = Math.max(1, TR.zoom / 1.4); if (TR.zoom === 1) TR.vx = TR.vy = 0; }
     else if (a === 'all') Object.assign(TR, { zoom: 1, vx: 0, vy: 0, rot: -5, sq: 0.85 });
     else if (a === 'fit') { const q = TR._fit || []; if (q.length) {
@@ -3537,14 +3556,19 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     g.setTransform(dpr * V.sc, 0, 0, dpr * V.sc, -V.X0 * V.sc * dpr, -V.Y0 * V.sc * dpr);
     if (P.is3) {
       // Grid-line mountains: each corner raised by crowding, drawn back to front so near hills hide far ones.
-      const G = 12, nx = 50, ny = 37, H = [];
-      for (let j = 0; j <= ny; j++) { H.push([]); for (let i = 0; i <= nx; i++) H[j].push(trDens(i * G, j * G)); }
-      const q = [];
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) q.push([i, j, P.depth((i + 0.5) * G, (j + 0.5) * G)]);
+      // grid 12 px at the full view, finer when zoomed in (down to 4 px); only cells that land in view are drawn
+      const G = Math.max(4, 12 / Math.sqrt(TR.zoom)), nx = Math.round(600 / G), ny = Math.round(444 / G), H = [], PJ = [];
+      for (let j = 0; j <= ny; j++) { H.push(new Float32Array(nx + 1)); PJ.push([]);
+        for (let i = 0; i <= nx; i++) { H[j][i] = trDens(i * G, j * G); PJ[j].push(P.proj(i * G, j * G, H[j][i] * P.K)); } }
+      const vx0 = V.X0 - 20, vx1 = V.X0 + V.w + 20, vy0 = V.Y0 - 20, vy1 = V.Y0 + V.h + 20, q = [];
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const c4 = [PJ[j][i], PJ[j][i + 1], PJ[j + 1][i + 1], PJ[j + 1][i]];
+        if (c4.every(c => c[0] < vx0) || c4.every(c => c[0] > vx1) || c4.every(c => c[1] < vy0) || c4.every(c => c[1] > vy1)) continue;
+        q.push([i, j, P.depth((i + 0.5) * G, (j + 0.5) * G)]); }
       q.sort((u, v) => u[2] - v[2]);
-      g.lineWidth = 0.6 / V.sc; g.lineJoin = 'round';
+      g.lineWidth = 0.6 / V.sc; g.lineJoin = 'round';  // hairlines stay thin on screen at any zoom
       for (const [i, j] of q) {
-        const cs = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => P.proj(a * G, b * G, H[b][a] * P.K));
+        const cs = [PJ[j][i], PJ[j][i + 1], PJ[j + 1][i + 1], PJ[j + 1][i]];
         const hm = (H[j][i] + H[j][i + 1] + H[j + 1][i] + H[j + 1][i + 1]) / 4, t = Math.min(1, hm * 1.2);
         let col = [22 + 30 * t, 24 + 36 * t, 30 + 36 * t];
         if (shadeAt) { const s = shadeAt((i + 0.5) * G, (j + 0.5) * G), a = 0.75 * s * s * Math.min(1, hm / 0.25);
@@ -3555,16 +3579,18 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       }
     } else {
       // Contour bands from above: cells filled by height band, rings traced with marching squares.
-      const G = 5, nx = TR_W / G, ny = TR_H / G, H = [];
-      for (let j = 0; j <= ny; j++) { H.push(new Float32Array(nx + 1)); for (let i = 0; i <= nx; i++) H[j][i] = trDens(i * G, j * G); }
+      // cells about 5 screen px at any zoom, over the visible window only (i0 / j0 = first column / row in view)
+      const G = Math.max(1.25, 5 / TR.zoom), i0 = Math.floor(V.X0 / G) - 1, j0 = Math.floor(V.Y0 / G) - 1;
+      const nx = Math.ceil(V.w / G) + 3, ny = Math.ceil(V.h / G) + 3, H = [];
+      for (let j = 0; j <= ny; j++) { H.push(new Float32Array(nx + 1)); for (let i = 0; i <= nx; i++) H[j][i] = trDens((i0 + i) * G, (j0 + j) * G); }
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         const hm = (H[j][i] + H[j][i + 1] + H[j + 1][i] + H[j + 1][i + 1]) / 4;
         let l = -1; for (let k = 0; k < TR_LV.length; k++) if (hm >= TR_LV[k]) l = k;
         let col = l < 0 ? [20, 22, 27] : TR_FILL[l].match(/\w\w/g).map(h => parseInt(h, 16));
-        if (shadeAt && hm > 0.08) { const s = shadeAt((i + 0.5) * G, (j + 0.5) * G), a = 0.75 * s * s * Math.min(1, hm / 0.25);
+        if (shadeAt && hm > 0.08) { const s = shadeAt((i0 + i + 0.5) * G, (j0 + j + 0.5) * G), a = 0.75 * s * s * Math.min(1, hm / 0.25);
           col = col.map((c, k) => c + ([185, 140, 255][k] - c) * a); }
         if (l < 0 && !shadeAt) continue;
-        g.fillStyle = `rgb(${col.map(Math.round).join(',')})`; g.fillRect(i * G, j * G, G + 0.4, G + 0.4);
+        g.fillStyle = `rgb(${col.map(Math.round).join(',')})`; g.fillRect((i0 + i) * G, (j0 + j) * G, G * 1.08, G * 1.08);
       }
       g.lineWidth = 1 / V.sc;
       TR_LV.forEach((lv, k) => {
@@ -3572,7 +3598,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
           const a = H[j][i], b = H[j][i + 1], c = H[j + 1][i + 1], d = H[j + 1][i];
           const code = (a >= lv) | (b >= lv) << 1 | (c >= lv) << 2 | (d >= lv) << 3; if (code === 0 || code === 15) continue;
-          const x0 = i * G, y0 = j * G, t = (u, v) => (lv - u) / ((v - u) || 1e-9);
+          const x0 = (i0 + i) * G, y0 = (j0 + j) * G, t = (u, v) => (lv - u) / ((v - u) || 1e-9);
           const T = [x0 + G * t(a, b), y0], R = [x0 + G, y0 + G * t(b, c)], Bm = [x0 + G * t(d, c), y0 + G], L = [x0, y0 + G * t(a, d)];
           const segs = { 1: [L, T], 2: [T, R], 3: [L, R], 4: [R, Bm], 5: [L, T, R, Bm], 6: [T, Bm], 7: [L, Bm], 8: [Bm, L], 9: [Bm, T], 10: [T, R, Bm, L], 11: [Bm, R], 12: [R, L], 13: [R, T], 14: [T, L] }[code];
           for (let s = 0; s < segs.length; s += 2) { g.moveTo(segs[s][0], segs[s][1]); g.lineTo(segs[s + 1][0], segs[s + 1][1]); }
@@ -3586,9 +3612,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   function trUpdate(fast) {
     if (!TR.on || !TR.built) return;
     const pr = trPair(), p = pr.p, P = trProj(), f = TR.step / 10;
-    if (trPtsP !== p) { trPts = trSolidAt(p); trPtsP = p; }
+    if (trPtsP !== `${trMk()}|${p}`) { trPts = trSolidAt(p); trPtsP = `${trMk()}|${p}`; TR_MAX = trMax(); }
+    document.getElementById('trMapMode').value = trMk(); document.getElementById('trTrail').value = state.trail;
     if (TR.autoFit) {      // zoom to this period's shows; the frame (and so the height) stays the same in every period
-      const q = NODES.filter(n => n.period === p).map(n => P.P2(...trXY(n)));
+      const q = NODES.filter(n => n.period === p && trOnMap(n)).map(n => P.P2(...trXY(n)));
       if (q.length) { const xs = q.map(r => r[0]), ys = q.map(r => r[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
         TR.zoom = Math.max(1, Math.min(4, TR_W / (x1 - x0 + 120), TR_H / (y1 - y0 + 110)));
         TR.vx = (x0 + x1) / 2 - 300; TR.vy = (y0 + y1) / 2 - 220; }
@@ -3604,7 +3631,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     panel.querySelector('[data-tr="3d"]').setAttribute('aria-pressed', P.is3);
     panel.querySelector('.tr3d').hidden = !P.is3;
     document.getElementById('trAngle').value = Math.round(TR.sq * 100);
-    const here = NODES.filter(n => n.period === p);
+    const here = NODES.filter(n => n.period === p && trOnMap(n));
     const xyA = pr.A && trXY(pr.A), xyB = pr.B && trXY(pr.B);
     const pin = pr.ok ? [xyA[0] + (xyB[0] - xyA[0]) * f, xyA[1] + (xyB[1] - xyA[1]) * f] : null;
     const words = trWords(pr, f);
@@ -3629,15 +3656,16 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const tr = Array.from({ length: 21 }, (_, i) => { const g = i / 20, r = P.P2(xyA[0] + (xyB[0] - xyA[0]) * g, xyA[1] + (xyB[1] - xyA[1]) * g); return trF(r[0]) + ',' + trF(r[1]); }).join(' ');
       out.push(`<polyline points="${tr}" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round"/>`);
     }
-    // past paths of A and B: up to four earlier periods in which the show was placed
-    const prevP = placedPeriods.filter(q => q < p).slice(-4).reverse();
+    // past paths of A and B: the show's own earlier placed periods, as many as the Trail menu says (same rule as section 3)
+    const nTrail = state.trail === 'all' ? Infinity : +state.trail || 0;
     for (const [n, c2, c3] of [[pr.A, css('--a'), '#7FB3F2'], [pr.B, css('--b'), '#F29A72']]) {
-      if (!n) continue;
-      const col = P.is3 ? c3 : c2, h0 = trDens(...trXY(n)) * P.K, past = prevP.map(q => nodeAt(n.show, q)).filter(Boolean);
+      if (!n || !nTrail) continue;
+      const own = NODES.filter(m => m.show === n.show && m.period < p && trOnMap(m)).sort((u, v) => u.period - v.period);
+      const col = P.is3 ? c3 : c2, h0 = trDens(...trXY(n)) * P.K, past = (nTrail === Infinity ? own : own.slice(-nTrail)).reverse();
       if (!past.length) continue;
       const at = m => { const [x, y] = trXY(m); return P.is3 ? P.proj(x, y, h0) : P.P2(x, y); };
       const pts = [n, ...past].map(at);
-      const tl = `${esc(short(n.show))}: where it sat in the last ${past.length} period${past.length === 1 ? '' : 's'} it was placed. The land fades while you point here, because it is drawn for this period only.`;
+      const tl = `${esc(short(n.show))}: where it sat in ${nTrail === Infinity ? 'every earlier period' : `the last ${past.length} period${past.length === 1 ? '' : 's'}`} it was placed. The land fades while you point here, because it is drawn for this period only.`;
       out.push(`<g data-hist="1"><polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` +
         `<polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="rgba(0,0,0,0.01)" stroke-width="12" vector-effect="non-scaling-stroke" style="cursor:help"><title>${tl}</title></polyline></g>`);
       past.forEach((m, i) => { const r = pts[i + 1], tk = P.is3 ? 12 * iz : 0, cw = P.is3 ? 4 * iz : 0; TR._fit.push(r);
@@ -3699,7 +3727,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     document.getElementById('trShares').innerHTML = `<b class="ca">${100 - TR.step * 10}%</b> A · <b class="cb">${TR.step * 10}%</b> B`;
     if (fast) return;
     // ── slower parts: words, passages, distance, shading note, profile ──
-    document.getElementById('trKeeps').innerHTML = typeof M.map_share === 'number' ? `Map keeps <b>${Math.round(M.map_share * 100)}%</b> of the differences` : '';
+    { const sh = shareOf(trMk()); document.getElementById('trKeeps').innerHTML = typeof sh === 'number' ? `Map keeps <b>${Math.round(sh * 100)}%</b> of the differences` : ''; }
     trDist(pr);
     trSide(pr, f, words, selW);
     trPaintRow(selW, cvs, pr);
@@ -3707,7 +3735,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   }
   // Axis titles: one per edge of the frame, from the AI labels (or the words), sliding to where their end of the axis points.
   function trEdges(P) {
-    const lab = MAP_AXES.overall, ai = TR_AI();
+    const lab = MAP_AXES[trMk()], ai = TR_AI();
     if (!lab || lab.length < 2) { document.getElementById('trEdges').innerHTML = ''; return; }
     const ttl = (k, side) => axAiOk(ai, k) && ai[k][side] && ai[k][side].label ? [ai[k][side].label, true] : [(lab[k][side] || []).slice(0, 3).join(', '), false];
     const wds = (k, side) => (lab[k][side] || []).slice(0, 3).join(' · ');
@@ -3728,7 +3756,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     document.getElementById('trEdges').innerHTML = place(0, 'neg', [-d1[0], -d1[1]], first) + place(0, 'pos', d1, first) +
       place(1, 'pos', d2, !first) + place(1, 'neg', [-d2[0], -d2[1]], !first);
   }
-  const TR_AI = () => AX_AI && AX_AI.maps && AX_AI.maps.overall;
+  const TR_AI = () => AX_AI && AX_AI.maps && AX_AI.maps[trMk()];
   function trTip() {
     const el = document.getElementById('trTip'), s = TR.hover;
     if (!s || !TR.built) { el.hidden = true; return; }
