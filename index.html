@@ -682,6 +682,9 @@ details.pair2[open] > summary, details.ctl-more[open] > summary, #dispSet[open] 
 details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #dispSet[open] > summary::after, #thinBox[open] > summary::after { content: "▴"; }
 /* ribbon menus */
 #nowBar select.nbData { font-weight: 700; }
+/* year marks (2026-12-08) */
+#epStrip line.yr { stroke: #1F7A5C; stroke-width: 1.5; stroke-dasharray: 3 3; }
+#epStrip text.yr { font-size: 11px; fill: #1F7A5C; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -971,6 +974,12 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 <div id="tip" hidden></div>
 
 <script>
+/* period wording (2026-12-10): calendar periods for bundles with manifest.period_kind */
+const PER_KIND = {30: ['month', 'Months', 'a calendar month'], 91: ['quarter', 'Quarters', 'a calendar quarter (Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec)'],
+                  182: ['half-year', 'Half-years', 'a calendar half-year (Jan–Jun, Jul–Dec)']};
+function perName(m, d, single) { const k = m && m.period_kind && PER_KIND[d]; return k ? k[single ? 0 : 1] : `${d} days`; }
+function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; return k ? k[2] :
+  `${m.period_days} days${({30: ', about a month', 45: ', about six weeks', 91: ', about three months (a quarter of a year)', 182: ', about six months (half a year)'})[m.period_days] || ''}`; }
 (async function () {
   // ── libraries: try a second source if the first did not load ──────────
   const loadScript = src => new Promise(r => { const t = document.createElement('script');
@@ -1228,14 +1237,14 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
     b.style.display = 'block';
     b.textContent = 'Synthetic demo data with made-up shows. These are not results.';
   }
-  document.title = `'${TERM}', ${M.period_days} days · The Voice of Political Podcasts`;
+  document.title = `'${TERM}', ${perName(M, M.period_days)} · The Voice of Political Podcasts`;
   document.getElementById('snap').textContent = M.snapshot;
   document.getElementById('term').textContent = `'${TERM}'`;
   // Link to the write-up and demo on Boaz's website; hidden until a URL is set.
   const WRITEUP_URL = 'https://boazalkalay.github.io/projects.html';
   document.getElementById('group').textContent = `${M.host_group} (${HOSTS.length} shows)`;
   if (TERM === 'democrat') document.getElementById('termExtra').textContent = ' The exact word matters here: “democrat” counts, “Democratic” does not. “The Democrat Party” is mostly how Republicans and conservative shows say it, while others tend to say “the Democratic Party”, so word choice decides which mentions count.';
-  document.getElementById('plen').textContent = `${M.period_days} days, ${M.settings.min_episodes}+ episodes`;
+  document.getElementById('plen').textContent = `${perName(M, M.period_days)}, ${M.settings.min_episodes}+ episodes`;
   document.getElementById('mapshare').textContent =
     `The map keeps ${Math.round(M.map_share * 100)}% of the variation; when in doubt, go with the numbers in sections 4 and 5.`;
 
@@ -1293,7 +1302,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
       termSel.addEventListener('change', () => go(Object.assign({}, cur, { term: termSel.value })));
     }
     if (days.length > 1 || !days.includes(cur.days)) {
-      fill(daysSel, days, cur.days, d => `${d} days`);
+      fill(daysSel, days, cur.days, d => perName(M, d));
       document.getElementById('plen').hidden = true;
       daysSel.addEventListener('change', () => go(Object.assign({}, cur, { days: +daysSel.value })));
     }
@@ -1434,7 +1443,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
     placedN[p] = NODES.filter(n => n.period === p).length;
   }
   const epMax = Math.max(1, ...Object.values(epTot));
-  document.getElementById('stripText').textContent = `Taller bar = more qualifying episodes in that period (episodes that mention '${TERM}' ${M.settings.min_mentions}+ times, across the shows in this group), so more shows can be compared. Each period is ${M.period_days} days (change it under Advanced settings).`;
+  document.getElementById('stripText').textContent = `Taller bar = more qualifying episodes in that period (episodes that mention '${TERM}' ${M.settings.min_mentions}+ times, across the shows in this group), so more shows can be compared. Each period is ${perLong(M)}; dashed green lines mark where each year starts. Change it under Advanced settings.`;
   document.getElementById('stripNote').title = `Bar height is the number of episodes that mention '${TERM}' ${M.settings.min_mentions}+ times, summed over the ${HOSTS.length} shows in this group. It is not the number of mentions.`;
   function drawStrip() {
     // Bars are centred under the slider thumb positions (thumb centre runs from 8px to width − 8px).
@@ -1454,6 +1463,22 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
       axisLabels += `<text x="2" y="${(+y - 2).toFixed(1)}">${v.toLocaleString()} episodes</text>`;
     }
     out += `<line class="base" x1="0" x2="${W}" y1="${H}" y2="${H}"/>`;
+    // Year marks: a dashed line where each new year starts, inside the period that contains Jan 1.
+    let yearLabels = '';
+    const dms = d => Date.parse(d + 'T00:00:00Z');
+    const y0 = +periods[P0].start.slice(0, 4), y1 = +periods[P1].end.slice(0, 4);
+    for (let y = y0 + 1; y <= y1; y++) {
+      const t = dms(`${y}-01-01`);
+      for (let p = P0; p <= P1; p++) {
+        const s = dms(periods[p].start), e = dms(periods[p].end) + 864e5;
+        if (t < s || t >= e) continue;
+        if (/^\d{4}-\d\d-\d\d$/.test(M.snapshot) && t > dms(M.snapshot)) break;   // no mark for a year the data has not reached
+        const xy = (TH + (p - P0 - 0.5) * slot + (t - s) / (e - s) * slot).toFixed(1);
+        out += `<line class="yr" x1="${xy}" x2="${xy}" y1="0" y2="${H}"/>`;
+        yearLabels += `<text class="yr" x="${(+xy + 3).toFixed(1)}" y="10">${y}</text>`;
+        break;
+      }
+    }
     for (let p = P0; p <= P1; p++) {
       const h = epTot[p] ? Math.max(2, Math.round(top * epTot[p] / epMax)) : 0;
       // Bars sit centred under the slider positions. The outermost bars are trimmed on their outer side
@@ -1480,7 +1505,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
         else if (cov > 0) out += `<circle data-p="${p}" cx="${x}" cy="${cy0}" r="1.6" fill="${col}" opacity=".5"><title>${esc(nm)}: ${cov} episode${cov === 1 ? '' : 's'}, too few to place (${fmtP(p)})</title></circle>`;
       }
     });
-    out += axisLabels;
+    out += axisLabels + yearLabels;
     strip.style.height = HT + 'px';
     strip.setAttribute('viewBox', `0 0 ${W} ${HT}`);
     strip.innerHTML = out;
@@ -3219,7 +3244,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
   function updateCite(search) {
     const today = new Date().toISOString().slice(0, 10);
     document.getElementById('citeView').textContent =
-      `Alkalay, B. (${YEAR}). The Voice of Political Podcasts: '${M.term}', ${M.period_days}-day periods, ${M.host_group} [Interactive dashboard]. ` +
+      `Alkalay, B. (${YEAR}). The Voice of Political Podcasts: '${M.term}', ${M.period_kind ? perName(M, M.period_days).toLowerCase() : M.period_days + '-day periods'}, ${M.host_group} [Interactive dashboard]. ` +
       `${SITE_URL}${search}. Accessed ${today}.`;
   }
   document.querySelectorAll('#cite .citecopy').forEach(b => b.addEventListener('click', async () => {
@@ -3473,7 +3498,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
       body.innerHTML = `<div class="stStep"><h2>Dots move from period to period</h2>
         <p class="lead" id="stMoveText">Each show leaves a trail of its earlier positions.</p>
         <div class="stBox"><div id="stMap2"></div></div>
-        <p class="note">Faded dots are earlier positions. Each new dot represents another period, ${M.period_days === 91 ? '91 days by default' : `${M.period_days} days in this view (91 by default)`}. <strong>A move on the map is a clue; the next step checks it.</strong></p>
+        <p class="note">Faded dots are earlier positions. Each new dot represents another period, ${M.period_kind ? (M.period_days === 91 ? 'a calendar quarter by default' : `a calendar ${perName(M, M.period_days, 1)} in this view (quarters by default)`) : (M.period_days === 91 ? '91 days by default' : `${M.period_days} days in this view (91 by default)`)}. <strong>A move on the map is a clue; the next step checks it.</strong></p>
         ${tech('Reading a trail', 'All periods share one layout, so a show’s dots in different periods can be compared, but only two dimensions are shown, so part of any move can be the layout rather than the language. Faded (3 to 7 episode) dots move more from noise alone. That is why the distance chart with its ranges, not the trail, is the test.')}</div>`;
       const mv = storyMap(document.getElementById('stMap2'), true);
       const s = [mv.a && `${esc(A)}’s dot ${mv.a.txt} over the past ${mv.a.m} months`, mv.b && `${esc(Bn)}’s ${mv.b.txt}`].filter(Boolean).join(', while ');
