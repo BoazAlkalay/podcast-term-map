@@ -819,6 +819,12 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trStop { margin: 0; font-size: 14px; color: var(--text-2); }
 .trStop b { color: var(--text); }
 .trStop .small { display: block; margin-top: 2px; }
+.trFloat { position: fixed; z-index: 9999; max-width: 300px; padding: 6px 10px; border-radius: 7px; background: #1B2230; color: #fff; font-size: 13px; line-height: 1.35; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.trFloat span { opacity: .8; font-size: 12px; }
+.trDist .rbar > span, .trDDist .rbar > span { cursor: help; }
+.trDist .rbar .rb-typ::after, .trDDist .rbar .rb-typ::after { content: ""; position: absolute; inset: -4px -6px; }
+.trWr { grid-template-columns: 150px minmax(0, 1fr) 100px; }
+.trWr .small { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -3315,6 +3321,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // terrain layout (2026-12-10, apply_terrain_layout.py): one toolbar row like section 3 (Map type + Display settings), zoom buttons on the map.
   // terrain audit fixes (2026-12-10, apply_terrain_audit.py): wording says closeness not use, height = share of shows, zoom kept across periods,
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
+  // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
+  // trail lines, the pin and the mix line; the range bars' marks name themselves.
   // Measures vocabulary similarity, never stance. Height = crowding of the solid shows (8+ episodes),
   // fixed across periods and ordinal only. The mix line is a weighted average of the two shows' averages.
   const TR = { on: false, view: window.innerWidth < 760 ? 'flat' : '3d', rot: -5, sq: 0.85, zoom: 1, vx: 0, vy: 0,
@@ -3431,6 +3439,19 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     return { state: 'ok', stop: toA ? 'a' : 'b', rows: ls.map(r => ({ w: r.w, side: toA ? 'closer to A' : 'closer to B', col: toA ? css('--a') : css('--b'), pct: Math.round(100 * sc(r) / mx), r })) };
   }
 
+  // One small floating card for the terrain's quick tooltips (never shown while dragging, turning or panning).
+  const trFloat = (() => { const d = document.createElement('div'); d.className = 'trFloat'; d.hidden = true; document.body.appendChild(d); return d; })();
+  let trFloatT = null;
+  const trBusy = e => !!(TR._drag || TR._pin || TR._dd || (e && e.buttons));
+  function trFloatShow(e, html, delay) {
+    clearTimeout(trFloatT); if (trBusy(e)) { trFloat.hidden = true; return; }
+    const go = () => { trFloat.innerHTML = html; trFloat.hidden = false;
+      const w = trFloat.offsetWidth, h = trFloat.offsetHeight;
+      trFloat.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, e.clientX + 14)) + 'px';
+      trFloat.style.top = Math.max(6, e.clientY - h - 12 < 6 ? e.clientY + 18 : e.clientY - h - 12) + 'px'; };
+    if (delay) trFloatT = setTimeout(go, delay); else go();
+  }
+  function trFloatHide() { clearTimeout(trFloatT); trFloat.hidden = true; }
   // ── static frame of the panel (built once) ───────────────────────────
   function trBuild() {
     if (TR.built) return; TR.built = true;
@@ -3567,12 +3588,24 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     document.getElementById('trMapMode').addEventListener('change', e => { state.mapMode = e.target.value; fitted = false; TR.autoFit = TR.needFit = true; render(); });
     document.addEventListener('click', e => { const d = document.getElementById('trDisp'); if (d && d.open && !d.contains(e.target)) d.open = false; });
     document.getElementById('trNames').addEventListener('change', e => { TR.names = e.target.value; trUpdate(); });
-    // Edge titles: pointing at one (or clicking, or tabbing to it) opens the same popup as section 3's edge labels.
+    // Edge titles: pointing at one shows a small hint after a pause; clicking (or Enter) opens the same popup as section 3's
+    // edge labels; clicking the same title again closes it.
     const edges = el.querySelector('#trEdges');
-    const axShow = (b, ev) => { if (!b) return; TR._axOpen = b.dataset.ax; axisPop(ev, b.dataset.ax, trMk()); };
-    edges.addEventListener('mouseover', e => { const b = e.target.closest('.trEdge'); if (b && !(e.relatedTarget && b.contains(e.relatedTarget)) && !(TR._axOpen === b.dataset.ax && !pop.hidden)) axShow(b, e); });
+    const axShow = (b, ev) => { if (!b) return; trFloatHide();
+      if (TR._axOpen === b.dataset.ax && !pop.hidden) { pop.hidden = true; TR._axOpen = null; return; }
+      TR._axOpen = b.dataset.ax; axisPop(ev, b.dataset.ax, trMk()); };
+    edges.addEventListener('mouseover', e => { const b = e.target.closest('.trEdge'); if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+      if (!pop.hidden && TR._axOpen === b.dataset.ax) return;
+      trFloatShow(e, 'Click for the words behind this edge', 450); });
+    edges.addEventListener('mouseout', e => { const b = e.target.closest('.trEdge'); if (b && !(e.relatedTarget && b.contains(e.relatedTarget))) trFloatHide(); });
     edges.addEventListener('click', e => axShow(e.target.closest('.trEdge'), e));
-    edges.addEventListener('focusin', e => { const b = e.target.closest('.trEdge'); if (b) { const r = b.getBoundingClientRect(); axShow(b, { clientX: r.left, clientY: r.bottom, target: b }); } });
+    edges.addEventListener('keydown', e => { const b = e.target.closest('.trEdge'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const r = b.getBoundingClientRect(); axShow(b, { clientX: r.left, clientY: r.bottom, target: b }); } });
+    // Range bars (under the map and in the drawer): each mark names itself.
+    const RB = { 'rb-est': 'This pair this period (the dot)', 'rb-rng': 'Shaded: the 90% range, where the real difference plausibly lies',
+      'rb-typ': 'Tick: a typical pair this period (the middle of all pairs)', 'rb-prev': 'Ring: this pair last period' };
+    el.addEventListener('mouseover', e => { const m = e.target.closest && e.target.closest('.rbar > span'); if (!m) return;
+      const k = Object.keys(RB).find(c => m.classList.contains(c)); if (k) trFloatShow(e, RB[k] + '. The numbers are in the line under the bar.'); });
+    el.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('.rbar > span')) trFloatHide(); });
     document.getElementById('trTrail').addEventListener('change', e => { state.trail = e.target.value; try { document.getElementById('trailSel').value = state.trail; } catch (err) {} render(); });
     document.getElementById('trPview').addEventListener('change', e => { TR.pview = e.target.value; TR.pp = 0; TR.wordUse = false; trUpdate(); });
     const svg = document.getElementById('trSvg');
@@ -3588,9 +3621,17 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       if (e.shiftKey || !state.a) { if (s === state.b) state.b = state.a; state.a = s; }
       else if (s !== state.a) state.b = s;
       TR.step = 5; render(); });
-    svg.addEventListener('mouseover', e => { const t = e.target.closest('[data-show]'); if (t) { TR.hover = t.dataset.show; trTip(); }
+    svg.addEventListener('mouseover', e => {
+      const tp = e.target.closest('[data-tp]'), tl = e.target.closest('[data-tl]'), pn = e.target.closest('[data-pin]'), mx = e.target.closest('[data-mix]');
+      if (tp) { const [sh, pp] = [tp.dataset.tp.slice(0, tp.dataset.tp.lastIndexOf('|')), +tp.dataset.tp.slice(tp.dataset.tp.lastIndexOf('|') + 1)], m = nodeAt(sh, pp);
+        trFloatShow(e, `<b>${esc(short(sh))}</b>, ${esc(fmtP(pp))}<br>${m ? `${m.n} episodes${isThin(m) ? ' (few: rough position)' : ''}` : ''}${TR.view === '3d' ? '<br><span>Where it sat then; not on this period’s land.</span>' : ''}`); }
+      else if (tl) trFloatShow(e, esc(tl.dataset.tl));
+      else if (pn) trFloatShow(e, `<b>${100 - TR.step * 10}% A · ${TR.step * 10}% B</b><br>Drag along the line to change the mix (or ◀ ▶, or ← →).`);
+      else if (mx) trFloatShow(e, `<b>Mix line: a blend, not a show</b><br>Each point is a weighted average of the two shows’ averages. The distance under the map is measured in the full space, not along this line.`);
+      const t = e.target.closest('[data-show]'); if (t) { TR.hover = t.dataset.show; trTip(); }
       const h = e.target.closest('[data-hist]'); if (h && !TR.histHover) { TR.histHover = true; document.getElementById('trCanvas').style.opacity = 0.12; } });
-    svg.addEventListener('mouseout', e => { const t = e.target.closest('[data-show]'); if (t) { TR.hover = null; trTip(); }
+    svg.addEventListener('mouseout', e => { if (e.target.closest('[data-tp],[data-tl],[data-pin],[data-mix]')) trFloatHide();
+      const t = e.target.closest('[data-show]'); if (t) { TR.hover = null; trTip(); }
       const h = e.target.closest('[data-hist]'); if (h) { TR.histHover = false; document.getElementById('trCanvas').style.opacity = 1; } });
   }
   function trClick(e) {
@@ -3633,6 +3674,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   function trModelXY(e) { const svg = document.getElementById('trSvg'), rc = svg.getBoundingClientRect(), v = trView();
     return [v.X0 + (e.clientX - rc.left) * v.w / rc.width, v.Y0 + (e.clientY - rc.top) * v.h / rc.height]; }
   function trDown(e) {
+    trFloatHide();
     if (e.target.closest('[data-pin]')) { TR._pin = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} return; }
     if (e.target.closest('[data-show]')) return;
     const turn = e.ctrlKey && TR.view === '3d';
@@ -3782,12 +3824,12 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const pts = [n, ...past].map(at);
       const tl = `${esc(short(n.show))}: where it sat in ${nTrail === Infinity ? 'every earlier period' : `the last ${past.length} period${past.length === 1 ? '' : 's'}`} it was placed. The land fades while you point here, because it is drawn for this period only.`;
       out.push(`<g data-hist="1"><polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` +
-        `<polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="rgba(0,0,0,0.01)" stroke-width="12" vector-effect="non-scaling-stroke" style="cursor:help"><title>${tl}</title></polyline></g>`);
+        `<polyline data-tl="${esc(tl)}" points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="rgba(0,0,0,0.01)" stroke-width="12" vector-effect="non-scaling-stroke" style="cursor:help"/></g>`);
       past.forEach((m, i) => { const r = pts[i + 1], tk = P.is3 ? 12 * iz : 0, cw = P.is3 ? 4 * iz : 0; TR._fit.push(r);
         out.push(`<g data-hist="1">` + (P.is3 ? `<line x1="${trF(r[0])}" y1="${trF(r[1] - tk)}" x2="${trF(r[0])}" y2="${trF(r[1] + tk)}" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
           `<line x1="${trF(r[0] - cw)}" x2="${trF(r[0] + cw)}" y1="${trF(r[1] - tk)}" y2="${trF(r[1] - tk)}" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
           `<line x1="${trF(r[0] - cw)}" x2="${trF(r[0] + cw)}" y1="${trF(r[1] + tk)}" y2="${trF(r[1] + tk)}" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : '') +
-          `<circle cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(3.5 * iz).toFixed(2)}" fill="#14161B" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>${esc(short(n.show))}, ${esc(fmtP(m.period))}${P.is3 ? ' (where it sat then; not on this period’s land)' : ''}</title></circle></g>`); });
+          `<circle data-tp="${esc(m.show)}|${m.period}" cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(5 * iz).toFixed(2)}" fill="#14161B" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke" style="cursor:help"/></g>`); });
     }
     // dots: every show placed this period; thin ones dashed and hollow
     const shadeCol = t => `rgb(${Math.round(200 - 15 * t)},${Math.round(200 - 60 * t)},${Math.round(215 - 60 * t)})`;
@@ -3804,9 +3846,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const hA = trDens(...xyA) * P.K, hB = trDens(...xyB) * P.K, a3 = P.proj(xyA[0], xyA[1], hA), b3 = P.proj(xyB[0], xyB[1], hB);
       const p3 = P.proj(pin[0], pin[1], hA + (hB - hA) * f), s3 = P.P2(pin[0], pin[1]);
       TR._seg = [a3[0], a3[1], b3[0], b3[1]];
-      out.push(`<line x1="${trF(a3[0])}" y1="${trF(a3[1])}" x2="${trF(b3[0])}" y2="${trF(b3[1])}" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="${(5 * iz).toFixed(2)} ${(8 * iz).toFixed(2)}" pointer-events="none"/>`);
+      out.push(`<line x1="${trF(a3[0])}" y1="${trF(a3[1])}" x2="${trF(b3[0])}" y2="${trF(b3[1])}" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="${(5 * iz).toFixed(2)} ${(8 * iz).toFixed(2)}" pointer-events="none"/>` +
+        `<line data-mix="1" x1="${trF(a3[0])}" y1="${trF(a3[1])}" x2="${trF(b3[0])}" y2="${trF(b3[1])}" stroke="rgba(0,0,0,0.01)" stroke-width="12" vector-effect="non-scaling-stroke" style="cursor:help"/>`);
       if (P.is3) out.push(`<line x1="${trF(p3[0])}" y1="${trF(p3[1])}" x2="${trF(s3[0])}" y2="${trF(s3[1])}" stroke="#fff" stroke-opacity="0.4" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
-      out.push(`<circle data-pin="1" cx="${trF(p3[0])}" cy="${trF(p3[1])}" r="${(13 * iz).toFixed(2)}" fill="rgba(0,0,0,0.01)" stroke="#fff" stroke-width="2.5" vector-effect="non-scaling-stroke" style="cursor:grab"><title>Drag to change the mix</title></circle>` +
+      out.push(`<circle data-pin="1" cx="${trF(p3[0])}" cy="${trF(p3[1])}" r="${(13 * iz).toFixed(2)}" fill="rgba(0,0,0,0.01)" stroke="#fff" stroke-width="2.5" vector-effect="non-scaling-stroke" style="cursor:grab"/>` +
         `<circle cx="${trF(p3[0])}" cy="${trF(p3[1])}" r="${(4 * iz).toFixed(2)}" fill="#fff" pointer-events="none"/>`);
     }
     const svg = document.getElementById('trSvg');
