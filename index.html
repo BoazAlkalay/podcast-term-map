@@ -852,6 +852,12 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trTop3Row { display: flex; flex-wrap: wrap; gap: 8px; }
 .trChipKey { margin: 10px 0 6px; }
 .trChipKey span { display: inline-block; padding: 1px 8px; margin: 2px 4px 2px 0; border: 1.5px solid; border-radius: 12px; }
+/* Compare shows / groups switch in the terrain switch row (2026-12-11) */
+.trModeSeg { display: inline-flex; border: 1px solid #B9BDB5; border-radius: 8px; overflow: hidden; }
+.trModeSeg button { font: inherit; font-size: 13px; font-weight: 600; min-height: 32px; padding: 0 10px; border: none; background: #fff; color: var(--text); cursor: pointer; }
+.trModeSeg button + button { border-left: 1px solid #B9BDB5; }
+.trModeSeg button[aria-pressed="true"] { background: #1B2230; color: #fff; }
+.trModeSeg button:disabled { opacity: .45; cursor: default; }
 </style>
 </head>
 <body>
@@ -3350,6 +3356,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain mode switch (2026-12-11, apply_terrain_modeswitch.py): Compare shows / Compare podcast groups in the terrain switch row.
   // terrain B drift (2026-12-11, apply_terrain_bdrift.py): "How B changed since last period" next to A's; options named after the shows. Drawer: zoom buttons on the chart's
   // bottom-left corner, ringed words on their own row, a key for the word-list outline colours.
   // terrain groups (2026-12-11, apply_terrain_groups.py): in groups mode the terrain draws each group as a diamond at its shows'
@@ -4401,10 +4408,23 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       `<p class="small">The height along the mix line: high ground means many shows talk this way, dips mean you are crossing ground few shows stand on.</p>`;
   }
   // Entry point from render(): show or hide the panel, then draw it.
+  // Compare shows / groups while the terrain view is on (2026-12-11, apply_terrain_modeswitch.py): section 3's own buttons
+  // sit in #mapPanel, which the terrain view hides, so the same switch is added to the terrain switch row.
+  function trModeSeg() {
+    const row = document.getElementById('trSwitchRow'); if (!row) return;
+    let seg = document.getElementById('trModeSeg');
+    if (!seg) { seg = document.createElement('div'); seg.id = 'trModeSeg'; seg.className = 'trModeSeg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Compare');
+      seg.innerHTML = `<button type="button" data-m="shows">Compare shows</button><button type="button" data-m="groups">Compare podcast groups</button>`;
+      seg.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b && !b.disabled && state.mode !== b.dataset.m) setMode(b.dataset.m); });
+      const lab = row.querySelector('label'); if (lab) lab.after(seg); else row.prepend(seg); }
+    seg.hidden = !TR.on;
+    seg.querySelectorAll('[data-m]').forEach(b => { b.setAttribute('aria-pressed', state.mode === b.dataset.m); if (b.dataset.m === 'groups') b.disabled = !groupNames.length; });
+  }
   function drawTerrain() {
     const sw = document.getElementById('trOn'); if (sw) sw.checked = TR.on;
     const panel = document.getElementById('terrainPanel'), map = document.getElementById('mapPanel'), grp = document.getElementById('trGroups');
     const show = TR.on;   // shows and groups mode (groups drawn on the land since 2026-12-11)
+    trModeSeg();
     if (grp) grp.hidden = true;
     panel.hidden = !show; map.hidden = TR.on;
     if (!show || !state.open[3]) return;
