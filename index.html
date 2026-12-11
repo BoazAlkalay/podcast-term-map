@@ -825,6 +825,16 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trDist .rbar .rb-typ::after, .trDDist .rbar .rb-typ::after { content: ""; position: absolute; inset: -4px -6px; }
 .trWr { grid-template-columns: 150px minmax(0, 1fr) 100px; }
 .trWr .small { white-space: nowrap; }
+.trRet { position: absolute; left: 10px; bottom: 10px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(20,22,27,.92); border: 1px solid #3A3F47; overflow: hidden; white-space: nowrap; }
+.trRet button { font: inherit; font-size: 13px; min-height: 36px; padding: 0 10px; border: none; border-radius: 7px; background: transparent; color: #F2F3F5; cursor: pointer; }
+.trRet .trRetGo { font-weight: 700; } .trRet button:hover { background: #2A2E36; }
+.trRet .trRetX { min-width: 32px; padding: 0; font-size: 16px; opacity: .8; }
+.trRetBar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #F2F3F5; transform-origin: left; }
+.trRet.run { animation: trRetFade 10s linear forwards; }
+.trRet.run .trRetBar { animation: trRetBar 10s linear forwards; }
+.trRet:hover { animation-play-state: paused; } .trRet:hover .trRetBar { animation-play-state: paused; }
+@keyframes trRetFade { 0% { opacity: 1; } 70% { opacity: .75; } 100% { opacity: .25; } }
+@keyframes trRetBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 </style>
 </head>
 <body>
@@ -3323,13 +3333,17 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain trail dots (2026-12-11, apply_terrain_traildots.py): past points are small filled dots in the show's colour, fading
+  // with age, like the flat map's trail; a period with few episodes keeps the dashed, empty circle. Arrowheads point forward in
+  // time; clicking a trail point goes to that period, with a "Back to ..." button that fades out over 10 seconds; the land no
+  // longer fades for a trail while you drag, turn or zoom.
   // Measures vocabulary similarity, never stance. Height = crowding of the solid shows (8+ episodes),
   // fixed across periods and ordinal only. The mix line is a weighted average of the two shows' averages.
   const TR = { on: false, view: window.innerWidth < 760 ? 'flat' : '3d', rot: -5, sq: 0.85, zoom: 1, vx: 0, vy: 0,
     step: 5, pairKey: '', pview: 'spot', pp: 0, pw: null, word: null, paint: false, more: false, hover: null,
     histHover: false, profile: false, wordUse: false, built: false, autoFit: true, needFit: true, names: 'auto', drawer: false, dw: null, dwp: 0, dpp: 0, dhover: null };
   try { TR.on = URLQ.get('terrain') === '1' || (URLQ.get('terrain') !== '0' && localStorage.getItem('terrainView') === '1'); } catch (e) {}
-  const TR_W = 600, TR_H = 440, TR_PW = 560, TR_PH = 410;           // model space and the map panel (CSS px)
+  const TR_W = 600, TR_H = 440, TR_PW = 560, TR_PH = 410, TR_NAMES_MAX = 18;   // TR_NAMES_MAX: other show names in view, Names = Auto           // model space and the map panel (CSS px)
   const TR_LV = [0.10, 0.22, 0.36, 0.52, 0.68, 0.84];
   const TR_ZMAX = 40;                                                   // close-up exploring: + (x1.4 per click) goes to 40x the whole frame
   const TR_FILL = ['#1A1D23', '#20242B', '#272C33', '#2F353B', '#383F44', '#424A4E'];
@@ -3452,6 +3466,23 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (delay) trFloatT = setTimeout(go, delay); else go();
   }
   function trFloatHide() { clearTimeout(trFloatT); trFloat.hidden = true; }
+  // The land fades while you point at a trail (it is drawn for this period only); never while dragging, turning or zooming.
+  function trUnfade() { if (TR.histHover) { TR.histHover = false; const c = document.getElementById('trCanvas'); if (c) c.style.opacity = 1; } }
+  // "Back to <period>" after jumping to a trail point: shown for 10 seconds, fading as the time runs out; × closes it.
+  function trRet(fromP) {
+    const el = document.getElementById('trRet'); if (!el) return;
+    clearTimeout(TR._retT); TR._retP = fromP;
+    const md = iso => `${MONTHS[+iso.slice(5, 7) - 1].slice(0, 3)} ${+iso.slice(8, 10)}`, a = periods[fromP].start, b = periods[fromP].end;
+    el.innerHTML = `<button type="button" class="trRetGo" title="Go back to ${esc(fmtP(fromP))}">↩ Back to ${md(a)}–${md(b)}, ${b.slice(0, 4)}</button><button type="button" class="trRetX" aria-label="Close">×</button><span class="trRetBar"></span>`;
+    el.hidden = false; trRetPlace(); el.classList.remove('run'); void el.offsetWidth; el.classList.add('run');
+    el.querySelector('.trRetGo').onclick = () => { const q = TR._retP; trRetClose(); if (q !== undefined && q !== null) { state.p = q; render(); } };
+    el.querySelector('.trRetX').onclick = trRetClose;
+    TR._retT = setTimeout(trRetClose, 10000);
+  }
+  // Sits just above the mix bar, over Full comparison; at the map's bottom left when the mix bar is hidden.
+  function trRetPlace() { const el = document.getElementById('trRet'), box = el && el.closest('.trBox'), mix = box && box.querySelector('.trMix');
+    if (!el || !mix) return; el.style.bottom = mix.hidden ? '10px' : (mix.offsetHeight + 16) + 'px'; }
+  function trRetClose() { clearTimeout(TR._retT); TR._retP = null; const el = document.getElementById('trRet'); if (el) { el.hidden = true; el.classList.remove('run'); } }
   // ── static frame of the panel (built once) ───────────────────────────
   function trBuild() {
     if (TR.built) return; TR.built = true;
@@ -3478,7 +3509,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
                   <option value="all">All periods</option><option value="4">Last 4</option><option value="2">Last 2</option><option value="1">Last 1</option><option value="0">None</option></select></label>
                 <label class="trSel2">Names <select id="trNames" title="Which show names are written on the map. Point at any dot for its name.">
                   <option value="auto">Auto</option><option value="room">Where there is room</option><option value="all">All</option></select></label>
-                <p class="small">Names, Auto: every name when the map is fitted (first open, This period); after you zoom or move, only names with room around them. Point at any dot for its name.</p>
+                <p class="small">Names, Auto: up to about 18 names besides A and B, the shows with the most episodes first; zoom in to name more of the shows in view. All: every name that fits. Point at any dot for its name.</p>
               </div>
             </details>
           </div>
@@ -3503,6 +3534,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
                 <button type="button" data-tr="fwd" aria-label="Shift the mix toward B"><b class="cb">B</b> ▶</button>
                 <button type="button" class="trFull" data-tr="full" title="Which words set A and B apart, with the range and passages (opens beside the map)">Full comparison →</button>
               </div>
+              <div class="trRet" id="trRet" hidden></div>
             </div>
           </div></div>
           <div class="trDist" id="trDist"></div>
@@ -3510,7 +3542,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
             <p>Drag the white pin along the mix line to change the shares, use ◀ ▶ on the map, or select the map and press ← →. Drag the land to move around; + and −, or Ctrl + scroll over the map, zoom (up to 40 times the whole map). Double-click a spot to bring it to the middle. In 3D, hold Ctrl and drag (or Ctrl + arrow keys, or ⟳) to turn and tilt it; once you have zoomed or moved, it turns around the spot in the middle of the map. “This period” and “All” go back to the fitted views. Click a dot to mix it with A. Point at any dot for its name. Names: Auto writes every name at the fitted views and, once you zoom or move, only names with room around them (more appear as you zoom in); the other choices keep one rule. Point at an edge title for the words behind it.</p>
             <p>The map keeps only part of the differences between shows (the share is in the corner), because 100 dimensions are squeezed into two. Check a pair’s distance (under the map, and in section 4) before trusting how close two dots look.</p>
             <p>Dashed, hollow dots are shows with few episodes this period (under ${MIN_EP}): placed roughly, and left out of the height. Shows with under 15 episodes carry their count.</p>
-            <p>Solid blue and orange lines show where the two picked shows sat in the last four periods. In Flat they lie on the map. In 3D they float level with each show’s dot, with a short upright tick at each past point, because the land is drawn for this period only and those older positions do not sit on it.</p>
+            <p>Blue and orange lines show where the two picked shows sat in earlier periods (Display › Trail sets how many); arrowheads point forward in time and older points fade. Click a point to go to that period; “Back to …” returns for 10 seconds. In Flat they lie on the map. In 3D they float level with each show’s dot, with a short upright tick at each past point, because the land is drawn for this period only and those older positions do not sit on it.</p>
             <p>The dashed mix line runs straight between the two dots, above the land; the grey line under it is its shadow. Each point on it blends how the two shows talk, in the shares shown (70% A · 30% B is a weighted average of the two shows’ averages, counting A’s 70% and B’s 30%). The words at a point come from this pair’s own comparison in section 4. It is a mix of vocabulary, not a real show. The line on the map is a sketch: the distance under the map is measured in the full space, so a short line can still be a large difference.</p>
             <p>Height shows where shows crowd together on the flat map: higher means a larger share of this period’s shows (those with ${MIN_EP}+ episodes) sit nearby. It is a share, so a period with more shows placed does not look higher for that reason alone, and it is not a number to read off. Angle only moves the camera. Read exact positions in Flat.</p>
             <p>The zoom stays the same when you step to another period, so the spread of dots compares across periods; “This period” fits the view to the period you are on.</p>
@@ -3556,7 +3588,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     </div>`;
     el.addEventListener('click', trClick);
     // Ctrl + scroll over the map zooms toward the pointer (plain scrolling still moves the page), as on section 3's map.
-    document.getElementById('trSvg').addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault();
+    document.getElementById('trSvg').addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); TR._wheelT = Date.now(); trUnfade(); trFloatHide();
       const [mx, my] = trModelXY(e), z0 = TR.zoom, z = Math.max(1, Math.min(TR_ZMAX, z0 * Math.exp(-e.deltaY * 0.0025)));
       if (z === z0) return;
       const k = z0 / z, cx = 300 + TR.vx, cy = 220 + TR.vy;
@@ -3616,6 +3648,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     svg.addEventListener('dblclick', e => { if (e.target.closest('[data-show],[data-pin]')) return;
       const [x, y] = trModelXY(e); TR.autoFit = false; TR.vx = x - 300; TR.vy = y - 220; trUpdate(); });
     // Click a dot: it becomes B (mixed with A); Shift-click makes it A.
+    // Click a trail point: go to that period; a "Back to ..." button next to the mix bar returns, fading out over 10 seconds.
+    svg.addEventListener('click', e => { const tp = e.target.closest('[data-tp]'); if (!tp) return;
+      const pp = +tp.dataset.tp.slice(tp.dataset.tp.lastIndexOf('|') + 1); if (pp === state.p) return;
+      trFloatHide(); trRet(state.p); state.p = pp; render(); });
     svg.addEventListener('click', e => { const t = e.target.closest('[data-show]'); if (!t) return;
       const s = t.dataset.show;
       if (e.shiftKey || !state.a) { if (s === state.b) state.b = state.a; state.a = s; }
@@ -3624,12 +3660,12 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     svg.addEventListener('mouseover', e => {
       const tp = e.target.closest('[data-tp]'), tl = e.target.closest('[data-tl]'), pn = e.target.closest('[data-pin]'), mx = e.target.closest('[data-mix]');
       if (tp) { const [sh, pp] = [tp.dataset.tp.slice(0, tp.dataset.tp.lastIndexOf('|')), +tp.dataset.tp.slice(tp.dataset.tp.lastIndexOf('|') + 1)], m = nodeAt(sh, pp);
-        trFloatShow(e, `<b>${esc(short(sh))}</b>, ${esc(fmtP(pp))}<br>${m ? `${m.n} episodes${isThin(m) ? ' (few: rough position)' : ''}` : ''}${TR.view === '3d' ? '<br><span>Where it sat then; not on this period’s land.</span>' : ''}`); }
+        trFloatShow(e, `<b>${esc(short(sh))}</b>, ${esc(fmtP(pp))}<br>${m ? `${m.n} episodes${isThin(m) ? ' (few: rough position)' : ''}` : ''}${TR.view === '3d' ? '<br><span>Where it sat then; not on this period’s land.</span>' : ''}<br><span>Click to go to this period.</span>`); }
       else if (tl) trFloatShow(e, esc(tl.dataset.tl));
       else if (pn) trFloatShow(e, `<b>${100 - TR.step * 10}% A · ${TR.step * 10}% B</b><br>Drag along the line to change the mix (or ◀ ▶, or ← →).`);
       else if (mx) trFloatShow(e, `<b>Mix line: a blend, not a show</b><br>Each point is a weighted average of the two shows’ averages. The distance under the map is measured in the full space, not along this line.`);
       const t = e.target.closest('[data-show]'); if (t) { TR.hover = t.dataset.show; trTip(); }
-      const h = e.target.closest('[data-hist]'); if (h && !TR.histHover) { TR.histHover = true; document.getElementById('trCanvas').style.opacity = 0.12; } });
+      const h = e.target.closest('[data-hist]'); if (h && !TR.histHover && !trBusy(e) && Date.now() - (TR._wheelT || 0) > 400) { TR.histHover = true; document.getElementById('trCanvas').style.opacity = 0.12; } });
     svg.addEventListener('mouseout', e => { if (e.target.closest('[data-tp],[data-tl],[data-pin],[data-mix]')) trFloatHide();
       const t = e.target.closest('[data-show]'); if (t) { TR.hover = null; trTip(); }
       const h = e.target.closest('[data-hist]'); if (h) { TR.histHover = false; document.getElementById('trCanvas').style.opacity = 1; } });
@@ -3674,9 +3710,9 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   function trModelXY(e) { const svg = document.getElementById('trSvg'), rc = svg.getBoundingClientRect(), v = trView();
     return [v.X0 + (e.clientX - rc.left) * v.w / rc.width, v.Y0 + (e.clientY - rc.top) * v.h / rc.height]; }
   function trDown(e) {
-    trFloatHide();
+    trFloatHide(); trUnfade();
     if (e.target.closest('[data-pin]')) { TR._pin = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} return; }
-    if (e.target.closest('[data-show]')) return;
+    if (e.target.closest('[data-show],[data-tp]')) return;   // dots and trail points are clicked, not dragged
     const turn = e.ctrlKey && TR.view === '3d';
     TR._drag = { x: e.clientX, y: e.clientY, vx: TR.vx, vy: TR.vy, rot: TR.rot, sq: TR.sq, turn, b: turn && !TR.autoFit ? trAnchor() : null };
   }
@@ -3685,10 +3721,12 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const st = Math.round(10 * Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L2)));
       if (st !== TR.step) { TR.step = st; trUpdate(); } return; }
     const d = TR._drag; if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return; d.moved = true;
     if (d.turn) { TR.rot = d.rot + (e.clientX - d.x) * 0.4; TR.sq = Math.max(0.35, Math.min(1, d.sq + (e.clientY - d.y) * 0.003)); if (TR.autoFit) TR.needFit = true; else trRecenter(d.b); trUpdate(true); return; }
     const k = TR_W / TR.zoom / TR_PW; TR.vx = d.vx - (e.clientX - d.x) * k; TR.vy = d.vy - (e.clientY - d.y) * k; TR.autoFit = false; trUpdate(true);
   }
-  function trUp() { const was = TR._drag || TR._pin; TR._drag = null; TR._pin = false; if (was) trUpdate(); }
+  // Redraw after a drag only if something moved, so a plain click keeps its target (the map is rebuilt on redraw).
+  function trUp() { const was = (TR._drag && TR._drag.moved) || TR._pin; TR._drag = null; TR._pin = false; if (was) trUpdate(); }
   function trKey(e) {
     if (!e.ctrlKey) { const mv = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (mv) { e.preventDefault(); TR.step = Math.max(0, Math.min(10, TR.step + mv)); trUpdate(); } return; }
     if (TR.view !== '3d') return;
@@ -3825,11 +3863,22 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const tl = `${esc(short(n.show))}: where it sat in ${nTrail === Infinity ? 'every earlier period' : `the last ${past.length} period${past.length === 1 ? '' : 's'}`} it was placed. The land fades while you point here, because it is drawn for this period only.`;
       out.push(`<g data-hist="1"><polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` +
         `<polyline data-tl="${esc(tl)}" points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="rgba(0,0,0,0.01)" stroke-width="12" vector-effect="non-scaling-stroke" style="cursor:help"/></g>`);
+      // arrowheads: one per segment, 60% of the way from the older point to the newer one, pointing forward in time
+      for (let k = 0; k < pts.length - 1; k++) { const nw = pts[k], od = pts[k + 1], dx = nw[0] - od[0], dy = nw[1] - od[1], L = Math.hypot(dx, dy);
+        if (L < 14 * iz) continue;
+        const ux = dx / L, uy = dy / L, cx = od[0] + dx * 0.6, cy = od[1] + dy * 0.6, a = 7 * iz, w = 4.6 * iz;
+        const op = (past.length > 1 ? 0.9 - 0.6 * Math.max(0, k - 1) / (past.length - 1) : 0.9).toFixed(2);
+        out.push(`<polygon points="${trF(cx + ux * a)},${trF(cy + uy * a)} ${trF(cx - ux * a * 0.6 - uy * w)},${trF(cy - uy * a * 0.6 + ux * w)} ${trF(cx - ux * a * 0.6 + uy * w)},${trF(cy - uy * a * 0.6 - ux * w)}" fill="${col}" opacity="${op}" pointer-events="none"/>`); }
       past.forEach((m, i) => { const r = pts[i + 1], tk = P.is3 ? 12 * iz : 0, cw = P.is3 ? 4 * iz : 0; TR._fit.push(r);
         out.push(`<g data-hist="1">` + (P.is3 ? `<line x1="${trF(r[0])}" y1="${trF(r[1] - tk)}" x2="${trF(r[0])}" y2="${trF(r[1] + tk)}" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
           `<line x1="${trF(r[0] - cw)}" x2="${trF(r[0] + cw)}" y1="${trF(r[1] - tk)}" y2="${trF(r[1] - tk)}" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
           `<line x1="${trF(r[0] - cw)}" x2="${trF(r[0] + cw)}" y1="${trF(r[1] + tk)}" y2="${trF(r[1] + tk)}" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : '') +
-          `<circle data-tp="${esc(m.show)}|${m.period}" cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(5 * iz).toFixed(2)}" fill="#14161B" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke" style="cursor:help"/></g>`); });
+          // filled dot in the show's colour, fading with age (newest 0.9, oldest 0.3); few episodes: dashed, empty circle
+          (() => { const age = past.length > 1 ? i / (past.length - 1) : 0, op = (0.9 - 0.6 * age).toFixed(2);
+            const dot = isThin(m)
+              ? `<circle cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(4 * iz).toFixed(2)}" fill="#14161B" stroke="${col}" stroke-width="1.5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke" opacity="${op}" pointer-events="none"/>`
+              : `<circle cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(3.2 * iz).toFixed(2)}" fill="${col}" stroke="none" opacity="${op}" pointer-events="none"/>`;
+            return dot + `<circle data-tp="${esc(m.show)}|${m.period}" cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(7 * iz).toFixed(2)}" fill="transparent" style="cursor:help"/>`; })() + `</g>`); });
     }
     // dots: every show placed this period; thin ones dashed and hollow
     const shadeCol = t => `rgb(${Math.round(200 - 15 * t)},${Math.round(200 - 60 * t)},${Math.round(215 - 60 * t)})`;
@@ -3865,21 +3914,26 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       if (mx > 0 && mx < TR_PW && my > 0 && my < TR_PH) { const bx = [mx + 10, my + 6, mx + 10 + 170, my + 22]; placed.push(bx);
         mixTag = `<span style="text-shadow:0 0 3px #14161B,0 0 3px #14161B,0 0 2px #14161B;left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:11px;font-style:italic;color:#C9CDD4">mix line: a blend, not a show</span>`; } }
     // Names: A and B always; "All" writes every name that fits; "Where there is room" only names whose dot has no other dot
-    // within 56 px on screen (so more appear as you zoom in); "Auto" = All at the fitted views (first open, This period), else room.
-    const allNames = TR.names === 'all' || (TR.names === 'auto' && TR.autoFit);
+    // within 56 px on screen. "Auto" (default, 2026-12-11): at most TR_NAMES_MAX other names in view, biggest shows first
+    // (most episodes this period), each with a little space around it, so a crowded map reads like a small one; zooming in
+    // leaves fewer dots in view, so a larger share of them get names.
+    const allNames = TR.names !== 'room', auto = TR.names === 'auto', gap = auto ? [7, 3] : [0, 0];
+    let nNamed = 0;
     const scrOf = new Map(here.map(n => { const q = P.P2(...trXY(n)); return [n.show, V.scr(q[0], q[1])]; }));
     const roomy = n => { const a = scrOf.get(n.show); return here.every(m => m === n || Math.hypot(scrOf.get(m.show)[0] - a[0], scrOf.get(m.show)[1] - a[1]) >= 56); };
-    here.slice().sort((u, v) => ((v.show === state.a || v.show === state.b) - (u.show === state.a || u.show === state.b)) || (trDens(...trXY(v)) - trDens(...trXY(u))))
+    here.slice().sort((u, v) => ((v.show === state.a || v.show === state.b) - (u.show === state.a || u.show === state.b)) || (auto ? (v.n - u.n) : 0) || (trDens(...trXY(v)) - trDens(...trXY(u))))
       .forEach(n => {
         const key2 = n.show === state.a || n.show === state.b, q = P.P2(...trXY(n)), [sx, sy] = V.scr(q[0], q[1]);
         if (sx < -20 || sx > TR_PW + 20 || sy < -10 || sy > TR_PH + 10) return;
         if (!key2 && !allNames && !roomy(n)) return;
+        if (!key2 && auto && nNamed >= TR_NAMES_MAX) return;
         const nm = short(n.show) + (n.n < 15 ? ` (n=${n.n}${isThin(n) ? ', rough' : ''})` : ''), fs = key2 ? 13 : 11, wd = nm.length * fs * 0.56;
-        const hit = bx => placed.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
+        const hit = bx => placed.some(o => bx[0] - gap[0] < o[2] && bx[2] + gap[0] > o[0] && bx[1] - gap[1] < o[3] && bx[3] + gap[1] > o[1]);
         let bx = [sx + 9, sy - 8, sx + 9 + wd, sy + 8];
-        if (hit(bx)) bx = [sx - 9 - wd, sy - 8, sx - 9, sy + 8];
+        if (hit(bx) || bx[2] > TR_PW - 4) bx = [sx - 9 - wd, sy - 8, sx - 9, sy + 8];   // left of the dot if it would run off the right edge
+        if (!key2 && (bx[0] < 2 || bx[2] > TR_PW - 2)) return;
         if (hit(bx) && !key2) return;
-        placed.push(bx);
+        placed.push(bx); if (!key2) nNamed++;
         tags.push(`<span style="${halo};left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:${fs}px;font-weight:${key2 ? 700 : 500};color:${n.show === state.a ? '#8DBBFF' : n.show === state.b ? '#FFAE85' : '#E6E8EB'}">${esc(nm)}</span>`);
       });
     if (mixTag) tags.push(mixTag);
@@ -3891,7 +3945,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (!pr.ok) note.textContent = !state.a ? 'Pick shows A and B in the bar at the top of the page (or click a dot) to draw the mix line.'
       : !state.b ? 'Pick show B in the bar at the top of the page, or click a dot, to draw the mix line.'
       : `${[state.a, state.b].filter(s => !nodeAt(s, p)).map(short).join(' and ')} ${[state.a, state.b].filter(s => !nodeAt(s, p)).length > 1 ? 'are' : 'is'} not on the map this period.`;
-    panel.querySelector('.trMix').hidden = !pr.ok;
+    panel.querySelector('.trMix').hidden = !pr.ok; trRetPlace();
     document.getElementById('trShares').innerHTML = `<b class="ca">${100 - TR.step * 10}%</b> A · <b class="cb">${TR.step * 10}%</b> B`;
     if (fast) return;
     // ── slower parts: words, passages, distance, shading note, profile ──
