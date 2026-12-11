@@ -843,6 +843,15 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 /* Groups on the terrain (2026-12-11): group card on the right; show-pair cards hidden */
 .trGrid:not(.grp) .trGroupCard { display: none; }
 .trGrid.grp .trRight > section:not(.trGroupCard), .trGrid.grp .trProfile, .trGrid.grp .trPaint { display: none; }
+/* Drawer spacing (2026-12-11): zoom on the chart's bottom-left corner, ringed words on one row, chip-colour key */
+.trDOuter { position: relative; max-width: 520px; }
+.trDZoom.trSeg { position: absolute; left: calc(11.3% + 6px); bottom: calc(11.5% + 6px); display: inline-flex; gap: 0; z-index: 2; background: rgba(255,255,255,.92); border-radius: 8px; }
+.trDZoom.trSeg button { min-height: 32px; min-width: 32px; padding: 0 9px; font-size: 13px; }
+.trTop3 { display: block; }
+.trTop3 p { margin: 6px 0; }
+.trTop3Row { display: flex; flex-wrap: wrap; gap: 8px; }
+.trChipKey { margin: 10px 0 6px; }
+.trChipKey span { display: inline-block; padding: 1px 8px; margin: 2px 4px 2px 0; border: 1.5px solid; border-radius: 12px; }
 </style>
 </head>
 <body>
@@ -3341,6 +3350,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain B drift (2026-12-11, apply_terrain_bdrift.py): "How B changed since last period" next to A's; options named after the shows. Drawer: zoom buttons on the chart's
+  // bottom-left corner, ringed words on their own row, a key for the word-list outline colours.
   // terrain groups (2026-12-11, apply_terrain_groups.py): in groups mode the terrain draws each group as a diamond at its shows'
   // average spot, with trails, member rings, the distance bar and section 4's group word lists on the right.
   // terrain larger map (2026-12-11, apply_terrain_bigmap.py): a ⤢ button on the map switches to one column with a map up to 2.2x
@@ -3633,6 +3644,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
               <option value="typical">Typical of each show</option>
               <option value="contrast">What sets them apart most</option>
               <option value="drift">How A changed since last period</option>
+              <option value="driftb">How B changed since last period</option>
             </select></label>
           </div>
           <div id="trPas"></div>
@@ -4186,8 +4198,11 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   }
   function trPassages(pr, f, words, selW) {
     const el = document.getElementById('trPas'), title = document.getElementById('trSaidTitle');
-    document.getElementById('trPview').value = TR.pview;
     const A = state.a, Bn = state.b, p = pr.p;
+    { // "How A / B changed": one option per picked show, named after it (a third or fourth show would add 'driftc' / 'driftd')
+      const sel = document.getElementById('trPview');
+      for (const [v, s, L] of [['drift', A, 'A'], ['driftb', Bn, 'B']]) { const o = sel.querySelector(`option[value="${v}"]`); if (o) o.textContent = `How ${s ? short(s) : L} changed since last period`; }
+      sel.value = TR.pview; }
     const stop = f <= 0.35 ? 'a' : f >= 0.65 ? 'b' : 'mid';
     title.textContent = TR.wordUse && TR.pw ? `“${TR.pw}” in use` : TR.pview !== 'spot' ? 'What was said'
       : stop === 'mid' ? 'Halfway between them' : `What sets ${short(stop === 'a' ? A || '' : Bn || '')} apart from ${short(stop === 'a' ? Bn || '' : A || '')}`;
@@ -4215,11 +4230,13 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     } else if (TR.pview === 'contrast') {
       if (rec) seq = [...rec.a.slice(0, 3).map(tagA), ...rec.b.slice(0, 3).map(tagB)];
       head = `The passages that set ${short(A)} and ${short(Bn)} furthest apart`;
-    } else if (TR.pview === 'drift') {
+    } else if (TR.pview === 'drift' || TR.pview === 'driftb') {
+      // drift key show|from|to holds passages from period "to" that changed most relative to "from"
+      const who = TR.pview === 'driftb' ? Bn : A, tag = TR.pview === 'driftb' ? 'B' : 'A';
       const prev = placedPeriods.filter(q => q < p).slice(-1)[0];
-      const before = prev !== undefined && PAS.drift[`${A}|${p}|${prev}`], after = prev !== undefined && PAS.drift[`${A}|${prev}|${p}`];
-      seq = [...(before || []).slice(0, 3).map(i => ({ i, s: 'A', when: 'Last period' })), ...(after || []).slice(0, 3).map(i => ({ i, s: 'A', when: 'This period' }))];
-      head = `How ${short(A)} changed: three passages from last period, then three from this one`;
+      const before = prev !== undefined && PAS.drift[`${who}|${p}|${prev}`], after = prev !== undefined && PAS.drift[`${who}|${prev}|${p}`];
+      seq = [...(before || []).slice(0, 3).map(i => ({ i, s: tag, when: 'Last period' })), ...(after || []).slice(0, 3).map(i => ({ i, s: tag, when: 'This period' }))];
+      head = `How ${short(who)} changed: three passages from last period, then three from this one`;
     }
     if (!seq.length) { el.innerHTML = `<p class="trHead">${esc(head)}</p><p class="small">None stored for this period.</p>`; return; }
     const pages = Math.ceil(seq.length / 3), pg = TR.pp % pages, bw = TR.pw || selW;
@@ -4335,12 +4352,16 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const dkey = `${A}|${Bn}|${p}`;
     if (TR._dkey !== dkey) { TR._dkey = dkey; TR.dz = 1; TR.dcx = TR.dcy = (V0 + V1) / 2; }
     TR._dctx = { rows, sel, top3, extremes, colOf, lean, V0, V1, A, Bn };
-    const chart = `<div class="trDWrap" id="trDWrap">${trDChartSvg()}</div>` +
-      `<div class="trDZoom"><div class="trSeg" role="group" aria-label="Zoom the word chart"><button type="button" data-tr="dzin" aria-label="Zoom in">+</button><button type="button" data-tr="dzout" aria-label="Zoom out">−</button><button type="button" data-tr="dzreset">Reset</button></div><span class="small">Or hold Ctrl and scroll over the chart; drag to move when zoomed in.</span></div>` +
-      (top3.length ? `<div class="trTop3"><span class="small">Top words at the pin (ringed):</span>${top3.map((w, k) => `<button type="button" data-tr="dword" data-w="${esc(w)}" aria-pressed="${w === sel}">${k + 1} · ${esc(w)}</button>`).join('')}<span class="small">Pick one to read it and to shade the land by it.</span></div>` : '') +
+    // drawer spacing (2026-12-11): zoom buttons sit on the chart's bottom-left corner (low closeness to both: never a word
+    // there); the Ctrl-scroll hint is their tooltip. The three ringed words get their own row.
+    const zt = 'Zoom the word chart. Or hold Ctrl and scroll over the chart; drag to move when zoomed in.';
+    const chart = `<div class="trDOuter"><div class="trDWrap" id="trDWrap">${trDChartSvg()}</div>` +
+      `<div class="trDZoom trSeg" role="group" aria-label="Zoom the word chart"><button type="button" data-tr="dzin" aria-label="Zoom in" title="${zt}">+</button><button type="button" data-tr="dzout" aria-label="Zoom out" title="${zt}">−</button><button type="button" data-tr="dzreset" title="Back to the whole chart">Reset</button></div></div>` +
+      (top3.length ? `<div class="trTop3"><p class="small">Top words at the pin (ringed on the chart):</p><div class="trTop3Row">${top3.map((w, k) => `<button type="button" data-tr="dword" data-w="${esc(w)}" aria-pressed="${w === sel}">${k + 1} · ${esc(w)}</button>`).join('')}</div><p class="small">Pick one to read it and to shade the land by it.</p></div>` : '') +
       `<details class="trHelp"><summary>How to read this chart</summary><p>Each dot is a word, placed by how close it is to how A talks about the term (across) and how B does (up). Words above the diagonal describe B better, below it A; the dashed lines mark 1.5× and 2× closer. Labels show for the most one-sided words, the selected word and the ringed words, which are the top three words where the pin stands (numbered). Point at any dot to see its word; click it to read it in use and to shade the land by it. Zoom with + and −, or hold Ctrl and scroll over the chart; zoomed in, every word in view is labelled where it fits, and you can drag to move around.</p></details>`;
     const PG = 6, pages = Math.ceil(order.length / PG), wp = TR.dwp % pages;
-    const chips = `<div class="trPager"><button type="button" data-tr="dwb" aria-label="Previous words">◀</button><span class="small"><b>Word list ${wp * PG + 1}–${Math.min(order.length, wp * PG + PG)} of ${order.length}</b></span><button type="button" data-tr="dwn" aria-label="Next words">▶</button></div>` +
+    const key = `<p class="small trChipKey">Outline: <span style="border-color:${css('--a')}">closer to ${esc(short(A))}</span> <span style="border-color:${css('--b')}">closer to ${esc(short(Bn))}</span> <span style="border-color:#8A93A3">about equally close</span></p>`;
+    const chips = key + `<div class="trPager"><button type="button" data-tr="dwb" aria-label="Previous words">◀</button><span class="small"><b>Word list ${wp * PG + 1}–${Math.min(order.length, wp * PG + PG)} of ${order.length}</b></span><button type="button" data-tr="dwn" aria-label="Next words">▶</button></div>` +
       `<div class="trChips">${order.slice(wp * PG, wp * PG + PG).map(r => `<button type="button" data-tr="dword" data-w="${esc(r.w)}" style="border-color:${colOf(r)};${r.w === sel ? `background:${colOf(r)};color:#fff` : ''}">${esc(r.w)}</button>`).join('')}</div>`;
     const sides = trWordSides(sel, p, TR.dpp);
     const use = `<h4 class="trSel">${esc(sel)}</h4>` + (typeof sides === 'string' ? sides : sides.join('') +
