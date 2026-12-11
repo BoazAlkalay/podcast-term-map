@@ -858,6 +858,14 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trModeSeg button + button { border-left: 1px solid #B9BDB5; }
 .trModeSeg button[aria-pressed="true"] { background: #1B2230; color: #fff; }
 .trModeSeg button:disabled { opacity: .45; cursor: default; }
+/* Sides row (2026-12-11): put C and D with A, with B, or on their own */
+.trSides { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 0 0 8px; padding: 6px 10px; border: 1px solid #E2E4DE; border-radius: 8px; background: #FBFBF8; font-size: 13px; }
+.trSidesH { flex-basis: 100%; }
+.trSideK { display: inline-flex; gap: 8px; align-items: center; }
+.trSeg2 { display: inline-flex; border: 1px solid #B9BDB5; border-radius: 8px; overflow: hidden; }
+.trSeg2 button { font: inherit; font-size: 12px; min-height: 30px; padding: 0 9px; border: none; background: #fff; color: var(--text); cursor: pointer; }
+.trSeg2 button + button { border-left: 1px solid #B9BDB5; }
+.trSeg2 button[aria-pressed="true"] { background: #1B2230; color: #fff; }
 </style>
 </head>
 <body>
@@ -3356,6 +3364,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain sides (2026-12-11, apply_terrain_sides.py): C and D can join side A or B; multi-show sides are averages, with distance
+  // and word chart computed in the page (approximate range), diamonds, average trails, ringed members.
   // terrain C/D and section 4 (2026-12-11, apply_terrain_cd.py): shows C and D marked and named on the land (no mix); section 4's
   // title and first view say what it adds while the terrain is on.
   // terrain mode switch (2026-12-11, apply_terrain_modeswitch.py): Compare shows / Compare podcast groups in the terrain switch row.
@@ -3425,7 +3435,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       else {
         const dim = W.dim, q = new Int8Array(W.words.length * dim);
         W.v.forEach((r, i) => q.set(r, i * dim));
-        TR_WV = { dim, q, idx: new Map(W.words.map((w, i) => [w, i])) };
+        TR_WV = { dim, q, words: W.words.slice(), idx: new Map(W.words.map((w, i) => [w, i])) };
         W.v = null;
       }
       trWvLoading = null; trUpdate();
@@ -3492,17 +3502,92 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const cs = gn.members.map(s => nodeAt(s, p)).map(n => n && !isThin(n) && trOnMap(n) ? trXY(n) : null);
     if (!cs.length || cs.some(c => !c)) return null;
     return [cs.reduce((a, c) => a + c[0], 0) / cs.length, cs.reduce((a, c) => a + c[1], 0) / cs.length]; }
+  // Two sides (2026-12-11, apply_terrain_sides.py). The mix is always between side A and side B; shows C and D can join
+  // either side (Sides row above the map). A side with more than one show is the equal-weight average of its shows'
+  // means, with noise v = sum(v) / m^2: the exporter's group definition. Its shows must all be placed with enough
+  // episodes this period. Distances and word charts for such sides are computed here (approximate 90% range).
+  TR.side = { c: '', d: '' };
+  function trSides() {
+    const a = [state.a].filter(Boolean), b = [state.b].filter(Boolean);
+    if (!trG()) for (const k of ['c', 'd']) { const s = state[k]; if (!s || s === state.a || s === state.b) continue;
+      if (TR.side[k] === 'A') a.push(s); else if (TR.side[k] === 'B') b.push(s); }
+    return { a, b };
+  }
+  const trLabOf = list => list.map(short).join(' + ');
+  function trSideAt(list, p) {
+    const ns = list.map(s => nodeAt(s, p));
+    const miss = list.filter((s, i) => !(ns[i] && trOnMap(ns[i]) && (list.length === 1 || !isThin(ns[i]))));
+    if (!list.length || miss.length) return { ok: false, miss };
+    const xys = ns.map(trXY), xy = [xys.reduce((t, q) => t + q[0], 0) / xys.length, xys.reduce((t, q) => t + q[1], 0) / xys.length];
+    const cs = list.map(s => CELL.get(`${s}|${p}`)), m = list.length;
+    const mu = cs.every(Boolean) ? cs[0].mu.map((_, j) => cs.reduce((t, c) => t + c.mu[j], 0) / m) : null;
+    const v = cs.every(Boolean) ? cs.reduce((t, c) => t + c.v, 0) / (m * m) : null;
+    return { ok: true, xy, mu, v, nodes: ns };
+  }
   function trPair() {
     if (trG()) return { p: state.p, A: null, B: null, ok: false, g: true };
     const p = state.p, on = n => n && trOnMap(n) ? n : null, A = state.a && on(nodeAt(state.a, p)), Bn = state.b && on(nodeAt(state.b, p));
-    return { p, A, B: Bn, ok: !!(A && Bn) };
+    const sd = trSides(), multi = sd.a.length > 1 || sd.b.length > 1;
+    if (!multi) return { p, A, B: Bn, ok: !!(A && Bn), multi: false, sides: sd, xyA: A ? trXY(A) : null, xyB: Bn ? trXY(Bn) : null,
+      labA: state.a ? short(state.a) : '', labB: state.b ? short(state.b) : '' };
+    const sa = trSideAt(sd.a, p), sb = trSideAt(sd.b, p);
+    return { p, A, B: Bn, multi: true, sides: sd, ok: !!(sa.ok && sb.ok && sa.mu && sb.mu), noCells: !!(sa.ok && sb.ok && (!sa.mu || !sb.mu)),
+      xyA: sa.ok ? sa.xy : null, xyB: sb.ok ? sb.xy : null, muA: sa.mu, vA: sa.v, muB: sb.mu, vB: sb.v,
+      miss: [...(sa.miss || []), ...(sb.miss || [])], labA: trLabOf(sd.a), labB: trLabOf(sd.b) };
+  }
+  // Sides row above the map, shown when C or D is picked: put each on side A, side B, or on its own.
+  function trSidesRow(G) {
+    const el = document.getElementById('trSides');
+    const ks = G ? [] : ['c', 'd'].filter(k => state[k] && state[k] !== state.a && state[k] !== state.b);
+    for (const k of ['c', 'd']) if (!state[k] && TR.side[k]) TR.side[k] = '';
+    el.hidden = !ks.length; if (!ks.length) { el.innerHTML = ''; return; }
+    const sd = trSides(), opt = (k, v, t, tip) => `<button type="button" data-side="${k}|${v}" aria-pressed="${TR.side[k] === v}" title="${tip}">${t}</button>`;
+    el.innerHTML = `<span class="trSidesH">Sides of the mix: <b class="ca">A</b> ${esc(trLabOf(sd.a))} · <b class="cb">B</b> ${esc(trLabOf(sd.b))}</span>` +
+      ks.map(k => `<span class="trSideK"><b style="color:${css('--' + k)}">${k.toUpperCase()}</b> ${esc(short(state[k]))}` +
+        `<span class="trSeg2" role="group" aria-label="Side for ${k.toUpperCase()}">${opt(k, 'A', 'With A', 'Add this show to side A: the side becomes the average of its shows')}${opt(k, 'B', 'With B', 'Add this show to side B: the side becomes the average of its shows')}${opt(k, '', 'On its own', 'Marked on the map, not part of the mix')}</span></span>`).join('');
+  }
+  // A hand-made side pair: distance with an approximate 90% range (approxCI), the same definitions as the exporter.
+  function trSideDist(muA, vA, muB, vB) {
+    const T = muA.reduce((t, x, j) => t + (x - muB[j]) ** 2, 0) - vA - vB, [lo, hi] = approxCI(T, vA + vB);
+    return { dist: Math.sqrt(Math.max(T, 0)), lo, hi, approx: true };
+  }
+  function trSideDistAt(pr, q) {
+    const a = trSideAt(pr.sides.a, q), b = trSideAt(pr.sides.b, q);
+    return a.ok && b.ok && a.mu && b.mu ? trSideDist(a.mu, a.v, b.mu, b.v) : null;
+  }
+  // A hand-made side pair's word chart, built the way the exporter builds every word chart: the union of each side's 150
+  // nearest words (closeness = cosine of the word vector with the side's mean), words with closeness <= 0 on either side
+  // dropped; kept: the 30 leaning most to each side and the 15 about equally close (|log2 ratio| <= 0.1, ranked by
+  // sqrt(cos_A cos_B)). Rows look like the exported ones: { w, ca, cb }.
+  const TR_SROWS = new Map();
+  function trSideRows(pr) {
+    if (!TR_WV) { if (!trWvErr) trLoadWv(); return trWvErr ? { err: trWvErr } : { loading: true }; }
+    const key = `${pr.p}|${pr.sides.a.join(',')}|${pr.sides.b.join(',')}`;
+    if (TR_SROWS.has(key)) return { rows: TR_SROWS.get(key) };
+    const { dim, q, words } = TR_WV, N = words.length;
+    const nA = Math.sqrt(pr.muA.reduce((t, x) => t + x * x, 0)), nB = Math.sqrt(pr.muB.reduce((t, x) => t + x * x, 0));
+    const ca = new Float32Array(N), cb = new Float32Array(N);
+    for (let i = 0; i < N; i++) { let a = 0, b = 0; const o = i * dim;
+      for (let j = 0; j < dim; j++) { const w = q[o + j]; a += w * pr.muA[j]; b += w * pr.muB[j]; }
+      ca[i] = a / 127 / nA; cb[i] = b / 127 / nB; }
+    const ti = TR_WV.idx.get(TERM);   // the term itself is left out, as in the stored charts
+    const top = arr => Array.from(arr.keys()).filter(i => i !== ti).sort((u, v) => arr[v] - arr[u]).slice(0, 150);
+    const cand = [...new Set([...top(ca), ...top(cb)])].filter(i => ca[i] > 0 && cb[i] > 0);
+    const lr = i => Math.log2(cb[i] / ca[i]);
+    const byLean = cand.slice().sort((u, v) => lr(u) - lr(v));
+    const mid = cand.filter(i => Math.abs(lr(i)) <= 0.1).sort((u, v) => Math.sqrt(ca[v] * cb[v]) - Math.sqrt(ca[u] * cb[u])).slice(0, 15);
+    const keep = [...new Set([...byLean.slice().reverse().slice(0, 30), ...byLean.slice(0, 30), ...mid])];
+    const rows = keep.map(i => ({ w: words[i], ca: Math.round(ca[i] * 1000) / 1000, cb: Math.round(cb[i] * 1000) / 1000 }));
+    TR_SROWS.set(key, rows); return { rows };
   }
   // Words at the pin, from this pair's own word chart (section 4's cloud: closeness of each word to each show).
   function trWords(pr, f) {
     if (!pr.ok) return { rows: [], state: 'none' };
-    const e = edgeFor(state.a, state.b, pr.p);
-    if (!e || !HAS_CLOUD) return { rows: [], state: 'none' };
-    const rows = cloudRows(pr.p, `c|${e.period}|${e.a}|${e.b}`, e.a !== state.a);
+    let rows = null;
+    if (pr.multi) { const sr = trSideRows(pr); if (sr.loading) return { rows: [], state: 'loading' }; if (!sr.rows) return { rows: [], state: 'none', err: sr.err }; rows = sr.rows; }
+    const e = !pr.multi && edgeFor(state.a, state.b, pr.p);
+    if (!pr.multi && (!e || !HAS_CLOUD)) return { rows: [], state: 'none' };
+    if (!pr.multi) rows = cloudRows(pr.p, `c|${e.period}|${e.a}|${e.b}`, e.a !== state.a);
     if (!rows) {
       if (cloudPart(pr.p) || !CLOUD_PERIODS.has(pr.p)) return { rows: [], state: 'none' };
       loadCloud(pr.p).then(x => { if (x) trUpdate(); }); return { rows: [], state: 'loading' }; }
@@ -3580,6 +3665,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
               </div>
             </details>
           </div>
+          <div class="trSides" id="trSides" hidden></div>
           <div class="trBox" id="trBox"><div class="trBoxIn" id="trBoxIn">
             <div class="trEdges" id="trEdges"></div>
             <div class="trMap" id="trMap">
@@ -3610,6 +3696,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
             <p>Drag the white pin along the mix line to change the shares, use ◀ ▶ on the map, or select the map and press ← →. Drag the land to move around; + and −, or Ctrl + scroll over the map, zoom (up to 40 times the whole map). Double-click a spot to bring it to the middle. In 3D, hold Ctrl and drag (or Ctrl + arrow keys, or ⟳) to turn and tilt it; once you have zoomed or moved, it turns around the spot in the middle of the map. “This period” and “All” go back to the fitted views. Click a dot to mix it with A. Point at any dot for its name. Names: Auto writes every name at the fitted views and, once you zoom or move, only names with room around them (more appear as you zoom in); the other choices keep one rule. Point at an edge title for the words behind it.</p>
             <p>The map keeps only part of the differences between shows (the share is in the corner), because 100 dimensions are squeezed into two. Check a pair’s distance (under the map, and in section 4) before trusting how close two dots look.</p>
             <p>Dashed, hollow dots are shows with few episodes this period (under ${MIN_EP}): placed roughly, and left out of the height. Shows with under 15 episodes carry their count.</p>
+            <p>Sides: when you add a third or fourth show (C, D) in the bar at the top, it is marked on the map. In the Sides row above the map you can put it with A or with B. A side with several shows is drawn as a diamond at their average spot, with its shows ringed, and the mix line runs between the two sides’ averages (each show counts once). Its distance and word chart are worked out on this page with the same definitions as the stored ones; the range is approximate, and no passages are chosen for that exact split, so each show’s typical passages are shown instead. A side needs all its shows placed with enough episodes in the period.</p>
             <p>Blue and orange lines show where the two picked shows sat in earlier periods (Display › Trail sets how many); arrowheads point forward in time and older points fade. Click a point to go to that period; “Back to …” returns for 10 seconds. In Flat they lie on the map. In 3D they float level with each show’s dot, with a short upright tick at each past point, because the land is drawn for this period only and those older positions do not sit on it.</p>
             <p>The dashed mix line runs straight between the two dots, above the land; the grey line under it is its shadow. Each point on it blends how the two shows talk, in the shares shown (70% A · 30% B is a weighted average of the two shows’ averages, counting A’s 70% and B’s 30%). The words at a point come from this pair’s own comparison in section 4. It is a mix of vocabulary, not a real show. The line on the map is a sketch: the distance under the map is measured in the full space, so a short line can still be a large difference.</p>
             <p>Height (Display › Height). Shows nearby, the default: higher means a larger share of this period’s shows (those with ${MIN_EP}+ episodes) sit nearby on the flat map. Episodes nearby: each show counts by its episodes this period, so higher means a larger share of the period’s episodes, and a show that posts daily raises the land more than a weekly one. Either way it is a share, so a period with more shows placed does not look higher for that reason alone, and it is not a number to read off. Angle only moves the camera. Read exact positions in Flat.</p>
@@ -3718,6 +3805,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const k = Object.keys(RB).find(c => m.classList.contains(c)); if (k) trFloatShow(e, RB[k] + '. The numbers are in the line under the bar.'); });
     el.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('.rbar > span')) trFloatHide(); });
     document.getElementById('trTrail').addEventListener('change', e => { state.trail = e.target.value; try { document.getElementById('trailSel').value = state.trail; } catch (err) {} render(); });
+    document.getElementById('trSides').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (!b) return;
+      const [k, v] = b.dataset.side.split('|'); TR.side[k] = v; TR.step = 5; TR.pw = null; TR.wordUse = false; TR.dw = null; trUpdate(); });
     document.getElementById('trPview').addEventListener('change', e => { TR.pview = e.target.value; TR.pp = 0; TR.wordUse = false; trUpdate(); });
     const svg = document.getElementById('trSvg');
     svg.addEventListener('pointerdown', trDown); svg.addEventListener('pointermove', trMove);
@@ -3741,6 +3830,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const gd = e.target.closest('[data-grp]');
       if (gd) { const g = gd.dataset.grp, gn = gnodeAt(g, state.p);
         trFloatShow(e, `<b>${esc(g)}</b> (average of its shows)<br>${gn ? `${gn.members.length} shows, ${gn.n} episodes<br><span>Top words: ${gn.top_words.slice(0, 5).map(esc).join(', ')}</span>` : ''}<br><span>The average spot can fall between its shows; the height under it is the shows’ crowding, not the group’s.</span>`); }
+      else if (e.target.closest('[data-sd]')) { const L = e.target.closest('[data-sd]').dataset.sd, prr = trPair(), list = L === 'A' ? prr.sides.a : prr.sides.b;
+        trFloatShow(e, `<b>Side ${L}</b>: ${esc(trLabOf(list))}<br>The average of its ${list.length} shows (each counts once).<br><span>The average spot can fall between its shows; the height under it is the shows’ crowding, not the side’s.</span>`); }
+      else if (tp && tp.dataset.tp.startsWith('S:')) { const L = tp.dataset.tp.slice(2, 3), pp = +tp.dataset.tp.slice(tp.dataset.tp.lastIndexOf('|') + 1), prr = trPair();
+        trFloatShow(e, `<b>Side ${L}</b> (average of ${esc(trLabOf(L === 'A' ? prr.sides.a : prr.sides.b))}), ${esc(fmtP(pp))}<br><span>Click to go to this period.</span>`); }
       else if (tp && tp.dataset.tp.startsWith('g:')) { const g = tp.dataset.tp.slice(2, tp.dataset.tp.lastIndexOf('|')), pp = +tp.dataset.tp.slice(tp.dataset.tp.lastIndexOf('|') + 1), gn = gnodeAt(g, pp);
         trFloatShow(e, `<b>${esc(g)}</b> (average), ${esc(fmtP(pp))}<br>${gn ? `${gn.members.length} shows, ${gn.n} episodes` : ''}<br><span>Click to go to this period.</span>`); }
       else if (tp) { const [sh, pp] = [tp.dataset.tp.slice(0, tp.dataset.tp.lastIndexOf('|')), +tp.dataset.tp.slice(tp.dataset.tp.lastIndexOf('|') + 1)], m = nodeAt(sh, pp);
@@ -3750,7 +3843,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       else if (mx) trFloatShow(e, `<b>Mix line: a blend, not a show</b><br>Each point is a weighted average of the two shows’ averages. The distance under the map is measured in the full space, not along this line.`);
       const t = e.target.closest('[data-show]'); if (t) { TR.hover = t.dataset.show; trTip(); }
       const h = e.target.closest('[data-hist]'); if (h && !TR.histHover && !trBusy(e) && Date.now() - (TR._wheelT || 0) > 400) { TR.histHover = true; document.getElementById('trCanvas').style.opacity = 0.12; } });
-    svg.addEventListener('mouseout', e => { if (e.target.closest('[data-tp],[data-tl],[data-pin],[data-mix],[data-grp]')) trFloatHide();
+    svg.addEventListener('mouseout', e => { if (e.target.closest('[data-tp],[data-tl],[data-pin],[data-mix],[data-grp],[data-sd]')) trFloatHide();
       const t = e.target.closest('[data-show]'); if (t) { TR.hover = null; trTip(); }
       const h = e.target.closest('[data-hist]'); if (h) { TR.histHover = false; document.getElementById('trCanvas').style.opacity = 1; } });
   }
@@ -3894,6 +3987,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const key4 = s => s === SA || s === SB || (!!s && (s === SC || s === SD));
     const panel0 = document.getElementById('terrainPanel');
     document.getElementById('trBox').closest('.trGrid').classList.toggle('grp', G);
+    trSidesRow(G);
     const pr = trPair(), p = pr.p, P = trProj(), f = TR.step / 10;
     if (trPtsP !== `${trMk()}|${trHW()}|${p}`) { trPts = trSolidAt(p); trPtsP = `${trMk()}|${trHW()}|${p}`; TR_MAX = trMax(); }
     { const ep = trHW() === 'episodes', b3 = panel0.querySelector('[data-tr="3d"]');
@@ -3918,7 +4012,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     panel.querySelector('.tr3d').hidden = !P.is3;
     document.getElementById('trAngle').value = Math.round(TR.sq * 100);
     const here = NODES.filter(n => n.period === p && trOnMap(n));
-    const xyA = pr.A && trXY(pr.A), xyB = pr.B && trXY(pr.B);
+    const xyA = pr.xyA, xyB = pr.xyB;
     const pin = pr.ok ? [xyA[0] + (xyB[0] - xyA[0]) * f, xyA[1] + (xyB[1] - xyA[1]) * f] : null;
     const words = trWords(pr, f);
     const selW = TR.word || (words.rows[0] && words.rows[0].w) || null;
@@ -3946,15 +4040,20 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     }
     // past paths of A and B: the show's own earlier placed periods, as many as the Trail menu says (same rule as section 3)
     const nTrail = state.trail === 'all' ? Infinity : +state.trail || 0;
-    for (const [n, c2, c3] of [[pr.A, css('--a'), '#7FB3F2'], [pr.B, css('--b'), '#F29A72']]) {
-      if (!n || !nTrail) continue;
+    // trails: each one-show side's own path; a side with several shows gets its average's path (trSideMarks); C and D
+    // when not on a side get a thinner path of their own
+    const onSide = new Set([...(pr.sides ? pr.sides.a : []), ...(pr.sides ? pr.sides.b : [])]);
+    const lone = k => !G && state[k] && !onSide.has(state[k]) ? nodeAt(state[k], p) : null;
+    for (const [n, c2, c3, thinT] of [[pr.multi && pr.sides.a.length > 1 ? null : pr.A, css('--a'), '#7FB3F2'], [pr.multi && pr.sides.b.length > 1 ? null : pr.B, css('--b'), '#F29A72'],
+      [lone('c'), css('--c'), '#A99BFF', true], [lone('d'), css('--d'), '#5FD6A8', true]]) {
+      if (!n || !nTrail || !trOnMap(n)) continue;
       const own = NODES.filter(m => m.show === n.show && m.period < p && trOnMap(m)).sort((u, v) => u.period - v.period);
       const col = P.is3 ? c3 : c2, h0 = trDens(...trXY(n)) * P.K, past = (nTrail === Infinity ? own : own.slice(-nTrail)).reverse();
       if (!past.length) continue;
       const at = m => { const [x, y] = trXY(m); return P.is3 ? P.proj(x, y, h0) : P.P2(x, y); };
       const pts = [n, ...past].map(at);
       const tl = `${esc(short(n.show))}: where it sat in ${nTrail === Infinity ? 'every earlier period' : `the last ${past.length} period${past.length === 1 ? '' : 's'}`} it was placed. The land fades while you point here, because it is drawn for this period only.`;
-      out.push(`<g data-hist="1"><polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` +
+      out.push(`<g data-hist="1"><polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="${col}" stroke-width="${thinT ? 1.2 : 2}" vector-effect="non-scaling-stroke" stroke-linejoin="round"${thinT ? ' stroke-opacity="0.8"' : ''}/>` +
         `<polyline data-tl="${esc(tl)}" points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="rgba(0,0,0,0.01)" stroke-width="12" vector-effect="non-scaling-stroke" style="cursor:help"/></g>`);
       // arrowheads: one per segment, 60% of the way from the older point to the newer one, pointing forward in time
       for (let k = 0; k < pts.length - 1; k++) { const nw = pts[k], od = pts[k + 1], dx = nw[0] - od[0], dy = nw[1] - od[1], L = Math.hypot(dx, dy);
@@ -3976,17 +4075,18 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     // dots: every show placed this period; thin ones dashed and hollow
     const shadeCol = t => `rgb(${Math.round(200 - 15 * t)},${Math.round(200 - 60 * t)},${Math.round(215 - 60 * t)})`;
     const cvOf = new Map(cvs ? cvs.map(o => [o.n.show, o.v]) : []);
-    const gm = G ? [state.ga, state.gb].map(g => new Set(((g && gnodeAt(g, p)) || {}).members || [])) : null;
+    const gm = G ? [state.ga, state.gb].map(g => new Set(((g && gnodeAt(g, p)) || {}).members || []))
+      : pr.multi ? [pr.sides.a, pr.sides.b].map(l => new Set(l.length > 1 ? l : [])) : null;   // sides with several shows: ring their shows
     for (const n of here.slice().sort((u, v) => key4(u.show) - key4(v.show))) {
       const [x, y] = trXY(n), q = P.P2(x, y), isC = !!SC && n.show === SC, isD = !!SD && n.show === SD, isA = n.show === SA || isC || isD, isB = n.show === SB, thin = isThin(n);
-      if (n.show === SA || isB) { TR._fit.push(q); TR._fitAB.push(q); }
+      if ((n.show === SA && !(pr.multi && pr.sides.a.length > 1)) || (isB && !(pr.multi && pr.sides.b.length > 1))) { TR._fit.push(q); TR._fitAB.push(q); }
       const cvv = cvOf.get(n.show);
       const fill = isC ? css('--c') : isD ? css('--d') : n.show === SA ? css('--a') : isB ? css('--b') : thin ? '#14161B' : cvv !== undefined ? shadeCol((cvv - cvs.lo) / cvs.span) : '#C9CDD4';
       // groups mode: members of group A / B get a ring in its colour; other shows fade
-      const inA = G && gm[0].has(n.show), inB = G && gm[1].has(n.show), gcol = inA ? (P.is3 ? '#7FB3F2' : css('--a')) : inB ? (P.is3 ? '#F29A72' : css('--b')) : null;
+      const inA = !!gm && gm[0].has(n.show), inB = !!gm && gm[1].has(n.show), gcol = inA ? (P.is3 ? '#7FB3F2' : css('--a')) : inB ? (P.is3 ? '#F29A72' : css('--b')) : null;
       out.push(`<circle data-show="${esc(n.show)}" cx="${trF(q[0])}" cy="${trF(q[1])}" r="${((isA || isB ? 7 : 4.5) * iz).toFixed(2)}" fill="${fill}" stroke="${gcol || (thin && !isA && !isB ? '#C9CDD4' : '#14161B')}" stroke-width="${gcol ? 2.5 : 1.5}" vector-effect="non-scaling-stroke"${thin && !isA && !isB ? ' stroke-dasharray="2 2"' : ''}${G && !gcol ? ' opacity="0.4"' : ''} style="cursor:${G ? 'default' : 'pointer'}"/>`);
     }
-    const gx = G ? trGroupMarks(P, p, iz, nTrail, out) : null;
+    const gx = G ? trGroupMarks(P, p, iz, nTrail, out) : pr.multi ? trSideMarks(P, p, iz, nTrail, out, pr) : null;
     TR._seg = null;
     if (pr.ok) {
       const hA = trDens(...xyA) * P.K, hB = trDens(...xyB) * P.K, a3 = P.proj(xyA[0], xyA[1], hA), b3 = P.proj(xyB[0], xyB[1], hB);
@@ -4006,8 +4106,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const halo = 'text-shadow:0 0 3px #14161B,0 0 3px #14161B,0 0 2px #14161B';
     const placed = [], tags = [];
     document.getElementById('trNames').value = TR.names;
-    if (G && gx) for (const [g, mq, col] of gx.lab) {   // group names go first, in the group's colour
-      const [sx, sy] = V.scr(mq[0], mq[1]), nm = `${g} (average)`, wd = nm.length * 13 * 0.56;
+    if (gx) for (const [g, mq, col] of gx.lab) {   // group names go first, in the group's colour
+      const [sx, sy] = V.scr(mq[0], mq[1]), nm = gx.side ? `${g} (average)` : `${g} (average)`, wd = nm.length * 13 * 0.56;
       let bx = [sx + 12, sy - 8, sx + 12 + wd, sy + 8]; if (bx[2] > TR_PW - 4) bx = [sx - 12 - wd, sy - 8, sx - 12, sy + 8];
       if (bx[0] < 4) { const x0 = Math.max(4, Math.min(TR_PW - 4 - wd, sx - wd / 2)); bx = [x0, sy - 28, x0 + wd, sy - 12]; }   // no room on either side: above
       placed.push(bx); tags.push(`<span style="${halo};left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:13px;font-weight:700;color:${col}">${esc(nm)}</span>`); }
@@ -4047,6 +4147,9 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (!pr.ok) note.textContent = !SA ? 'Pick shows A and B in the bar at the top of the page (or click a dot) to draw the mix line.'
       : !SB ? 'Pick show B in the bar at the top of the page, or click a dot, to draw the mix line.'
       : `${[SA, SB].filter(s => !nodeAt(s, p)).map(short).join(' and ')} ${[SA, SB].filter(s => !nodeAt(s, p)).length > 1 ? 'are' : 'is'} not on the map this period.`;
+    if (!G && pr.multi && !pr.ok) { note.hidden = false;
+      note.textContent = pr.noCells ? 'This data version has no per-show averages, so sides with more than one show can’t be measured. Put C and D back on their own.'
+        : `${pr.miss.map(short).join(' and ')} ${pr.miss.length > 1 ? 'are' : 'is'} not placed with enough episodes this period, so ${pr.miss.length > 1 ? 'their sides' : 'its side'} can’t be drawn. Step to another period or take ${pr.miss.length > 1 ? 'them' : 'it'} off the side.`; }
     if (G) { const miss = [state.ga, state.gb].filter(g => g && !trGXY(g, p));
       note.hidden = !!(state.ga && state.gb && !miss.length);
       note.textContent = !state.ga || !state.gb ? 'Pick groups A and B in the bar at the top of the page.'
@@ -4095,6 +4198,35 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (cur.length === 2) { const [[a, ha], [b, hb]] = cur, a3 = P.proj(a[0], a[1], ha), b3 = P.proj(b[0], b[1], hb);
       out.push(`<line x1="${trF(a3[0])}" y1="${trF(a3[1])}" x2="${trF(b3[0])}" y2="${trF(b3[1])}" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="${(5 * iz).toFixed(2)} ${(8 * iz).toFixed(2)}" pointer-events="none"/>`); }
     return { lab };
+  }
+  // Sides with more than one show: a diamond at the side's average spot and its average's trail (like a group's).
+  function trSideMarks(P, p, iz, nTrail, out, pr) {
+    const lab = [];
+    for (const [list, c2, c3, L, xy] of [[pr.sides.a, css('--a'), '#7FB3F2', 'A', pr.xyA], [pr.sides.b, css('--b'), '#F29A72', 'B', pr.xyB]]) {
+      if (list.length < 2 || !xy) continue;
+      const col = P.is3 ? c3 : c2, h0 = trDens(...xy) * P.K, name = trLabOf(list);
+      const own = placedPeriods.filter(q => q < p).map(q => ({ q, s: trSideAt(list, q) })).filter(o => o.s.ok).map(o => ({ q: o.q, xy: o.s.xy }));
+      const past = (nTrail === Infinity ? own : nTrail ? own.slice(-nTrail) : []).reverse();
+      const at = r => P.is3 ? P.proj(r[0], r[1], h0) : P.P2(r[0], r[1]);
+      const pts = [xy, ...past.map(o => o.xy)].map(at);
+      if (past.length) {
+        const tl = `Side ${L} (${name}, average): where it sat in earlier periods, in the periods all its shows were placed. The land fades while you point here, because it is drawn for this period only.`;
+        out.push(`<g data-hist="1"><polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` +
+          `<polyline data-tl="${esc(tl)}" points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="rgba(0,0,0,0.01)" stroke-width="12" vector-effect="non-scaling-stroke" style="cursor:help"/></g>`);
+        for (let k = 0; k < pts.length - 1; k++) { const nw = pts[k], od = pts[k + 1], dx = nw[0] - od[0], dy = nw[1] - od[1], Ln = Math.hypot(dx, dy);
+          if (Ln < 14 * iz) continue;
+          const ux = dx / Ln, uy = dy / Ln, cx = od[0] + dx * 0.6, cy = od[1] + dy * 0.6, a = 7 * iz, w = 4.6 * iz;
+          const op = (past.length > 1 ? 0.9 - 0.6 * Math.max(0, k - 1) / (past.length - 1) : 0.9).toFixed(2);
+          out.push(`<polygon points="${trF(cx + ux * a)},${trF(cy + uy * a)} ${trF(cx - ux * a * 0.6 - uy * w)},${trF(cy - uy * a * 0.6 + ux * w)} ${trF(cx - ux * a * 0.6 + uy * w)},${trF(cy - uy * a * 0.6 - ux * w)}" fill="${col}" opacity="${op}" pointer-events="none"/>`); }
+        past.forEach((o, i) => { const r = pts[i + 1], op = (0.9 - 0.6 * (past.length > 1 ? i / (past.length - 1) : 0)).toFixed(2), d = 4 * iz; TR._fit.push(r);
+          out.push(`<g data-hist="1"><polygon points="${trF(r[0])},${trF(r[1] - d)} ${trF(r[0] + d)},${trF(r[1])} ${trF(r[0])},${trF(r[1] + d)} ${trF(r[0] - d)},${trF(r[1])}" fill="${col}" opacity="${op}" pointer-events="none"/>` +
+            `<circle data-tp="S:${L}|${o.q}" cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(7 * iz).toFixed(2)}" fill="transparent" style="cursor:help"/></g>`); });
+      }
+      const q = P.P2(...xy), d = 9 * iz; TR._fit.push(q); TR._fitAB.push(q);
+      out.push(`<polygon data-sd="${L}" points="${trF(q[0])},${trF(q[1] - d)} ${trF(q[0] + d)},${trF(q[1])} ${trF(q[0])},${trF(q[1] + d)} ${trF(q[0] - d)},${trF(q[1])}" fill="${c2}" stroke="#14161B" stroke-width="1.5" vector-effect="non-scaling-stroke" style="cursor:help"/>`);
+      lab.push([`Side ${L}`, q, P.is3 ? c3 : (L === 'A' ? '#8DBBFF' : '#FFAE85')]);
+    }
+    return { lab, side: true };
   }
   // Groups mode, under the map and on the right: the two groups' distance with its range, and what pulls them apart (the same
   // word lists as section 4's group comparison). No pin, passages or word shading: those exist for show pairs only.
@@ -4157,6 +4289,14 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // The pair distance in the full space, with its 90% range (same numbers as section 4 and the line above the sections).
   function trDist(pr) {
     const el = document.getElementById('trDist'), p = pr.p;
+    if (pr.multi) {   // a side with several shows: computed here, approximate range (same formula as for few-episode shows)
+      if (!pr.ok) { el.innerHTML = ''; return; }
+      const e = trSideDist(pr.muA, pr.vA, pr.muB, pr.vB), ds = EDGES.filter(x => x.period === p).map(x => x.dist).sort((u, v) => u - v);
+      const prev = placedPeriods.filter(q => q < p).slice(-1)[0], ep = prev !== undefined ? trSideDistAt(pr, prev) : null;
+      el.innerHTML = `<div class="trDistRow"><span class="trDistNum">Vocabulary difference between the sides <b>${e.dist.toFixed(2)}</b>${e.lo > 1e-9 ? '' : ' <span class="small">(within ordinary variation)</span>'}</span>` +
+        `<button type="button" class="trLink" data-tr="sec4">Section 4: each pair of shows →</button></div>${rangeBar({ n: e.dist, lo: e.lo, hi: e.hi, typ: ds.length ? ds[Math.floor(ds.length / 2)] : null, prev: ep ? ep.dist : null })}` +
+        `<p class="small">Between the two sides’ averages (each show counts once), in the full space, not on the flat map. The range is approximate: worked out from each show’s spread, not by resampling episodes as for single shows. “Typical” is the middle of all show pairs this period.</p>`;
+      return; }
     const e = pr.ok && edgeFor(state.a, state.b, p);
     if (!e) { el.innerHTML = pr.ok ? `<p class="small">${esc(short(state.a))} and ${esc(short(state.b))} can't be compared as a pair this period (too few episodes on one side). Section 4 has each show’s own words.</p>` : ''; return; }
     const ds = EDGES.filter(x => x.period === p).map(x => x.dist).sort((u, v) => u - v);
@@ -4172,22 +4312,23 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (dr.hidden === open) { dr.hidden = !open; if (open) dr.classList.remove('trIn'), void dr.offsetWidth, dr.classList.add('trIn'); }
     document.querySelector('#terrainPanel .trSpotCard').hidden = open; document.querySelector('#terrainPanel .trSaidCard').hidden = open;
     if (open) trDrawer(pr, words);
-    const A = state.a && short(state.a), Bn = state.b && short(state.b);
-    const elev = pr.ok ? (() => { const xyA = trXY(pr.A), xyB = trXY(pr.B), d = trDens(xyA[0] + (xyB[0] - xyA[0]) * f, xyA[1] + (xyB[1] - xyA[1]) * f);
+    const A = pr.labA, Bn = pr.labB;
+    const elev = pr.ok ? (() => { const xyA = pr.xyA, xyB = pr.xyB, d = trDens(xyA[0] + (xyB[0] - xyA[0]) * f, xyA[1] + (xyB[1] - xyA[1]) * f);
       const what = trHW() === 'episodes' ? 'of this period’s episodes come from shows' : 'of this period’s shows sit';
       return d > 0.6 ? `high ground: many ${what} near here on the map` : d > 0.25 ? 'on the slope' : `low ground: few ${what} near here on the map`; })() : '';
-    document.getElementById('trSpot').innerHTML = !pr.ok ? 'Pick two shows that are both on the map this period.'
+    document.getElementById('trSpot').innerHTML = !pr.ok ? (pr.multi ? 'Both sides need all their shows placed this period.' : 'Pick two shows that are both on the map this period.')
       : TR.step === 0 ? `Standing on <b class="ca">${esc(A)}</b>: ${elev}.` : TR.step === 10 ? `Standing on <b class="cb">${esc(Bn)}</b>: ${elev}.`
       : `${100 - TR.step * 10}% ${esc(A)}, ${TR.step * 10}% ${esc(Bn)}: ${elev}.`;
     const wEl = document.getElementById('trWords');
     if (words.state === 'loading') wEl.innerHTML = '<p class="small">Loading the words…</p>';
-    else if (!words.rows.length) wEl.innerHTML = pr.ok ? (f > 0.35 && f < 0.65 ? '<p class="trQuiet">Near the middle no word stands out.</p>' : '<p class="small">No word chart for this pair this period.</p>') : '';
+    else if (!words.rows.length) wEl.innerHTML = pr.ok ? (words.err ? `<p class="small">${esc(words.err)}</p>` : f > 0.35 && f < 0.65 ? '<p class="trQuiet">Near the middle no word stands out.</p>' : '<p class="small">No word chart for this pair this period.</p>') : '';
     else {
       const on = TR.pw && words.rows.some(r => r.w === TR.pw) ? TR.pw : words.rows[0].w;
+      const both = pr.multi ? 'both sides' : 'both shows';
       const stopHead = { a: [`${esc(A)}’s side`, `closer in meaning to how ${esc(A)} talks about '${esc(TERM)}' than to how ${esc(Bn)} does`, 'Bar: how far each word leans, next to the strongest'],
-        mid: ['Shared by both', `about equally close to how both shows talk about '${esc(TERM)}'`, 'Bar: how close each word is to both, next to the closest'],
+        mid: ['Shared by both', `about equally close to how ${both} talk about '${esc(TERM)}'`, 'Bar: how close each word is to both, next to the closest'],
         b: [`${esc(Bn)}’s side`, `closer in meaning to how ${esc(Bn)} talks about '${esc(TERM)}' than to how ${esc(A)} does`, 'Bar: how far each word leans, next to the strongest'] }[words.stop];
-      wEl.innerHTML = `<p class="trStop"><b>${stopHead[0]}:</b> words ${stopHead[1]}. <span class="small">${stopHead[2]}. This list changes at about 70/30 and 30/70; between those points the mix moves the pin, the height and the passages.</span></p>` +
+      wEl.innerHTML = `<p class="trStop"><b>${stopHead[0]}:</b> words ${stopHead[1]}. <span class="small">${stopHead[2]}.${pr.multi ? ' A side with several shows is their average; its word chart is worked out on this page, the same way as the stored ones.' : ''} This list changes at about 70/30 and 30/70; between those points the mix moves the pin, the height and the passages.</span></p>` +
         '<div class="trWl">' + words.rows.map(r => `<div class="trWr"><button type="button" data-tr="word" data-w="${esc(r.w)}" aria-pressed="${r.w === on}" title="closeness to A ${r.r.ca.toFixed(2)}, to B ${r.r.cb.toFixed(2)}">${esc(r.w)}</button>` +
         `<span class="trBar"><span style="width:${r.pct}%;background:${r.col}"></span></span><span class="small">${r.side}</span></div>`).join('') + '</div>' +
         (words.rows.length >= 4 ? `<button type="button" class="trLink" data-tr="more">${TR.more ? 'Show fewer words' : 'Show more words'}</button>` : '');
@@ -4195,11 +4336,12 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     // closest shows to the pin, in the full space: distance from the blend of the two averages
     const nearEl = document.getElementById('trNear');
     if (pr.ok) {
-      const ca = CELL.get(`${state.a}|${pr.p}`), cb = CELL.get(`${state.b}|${pr.p}`);
-      if (ca && cb) {
+      const ca = pr.multi ? { mu: pr.muA } : CELL.get(`${state.a}|${pr.p}`), cb = pr.multi ? { mu: pr.muB } : CELL.get(`${state.b}|${pr.p}`);
+      const inSides = new Set([...pr.sides.a, ...pr.sides.b]);
+      if (ca && cb && ca.mu && cb.mu) {
         const m = ca.mu.map((x, j) => (1 - f) * x + f * cb.mu[j]);
         // squared distance from the blend minus the show's own sampling noise (v), as for every distance on the site (audit item 9)
-        const near = NODES.filter(n => n.period === pr.p && !isThin(n) && n.show !== state.a && n.show !== state.b)
+        const near = NODES.filter(n => n.period === pr.p && !isThin(n) && !inSides.has(n.show))
           .map(n => { const c = CELL.get(`${n.show}|${pr.p}`); return c ? [n.show, c.mu.reduce((t, x, j) => t + (x - m[j]) ** 2, 0) - c.v] : null; })
           .filter(Boolean).sort((u, v) => u[1] - v[1]).slice(0, 3);
         nearEl.innerHTML = near.length ? `Other shows closest to this point (full space, noise taken off): ${near.map(x => esc(short(x[0]))).join(', ')}` : '';
@@ -4216,14 +4358,18 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       sel.value = TR.pview; }
     const stop = f <= 0.35 ? 'a' : f >= 0.65 ? 'b' : 'mid';
     title.textContent = TR.wordUse && TR.pw ? `“${TR.pw}” in use` : TR.pview !== 'spot' ? 'What was said'
-      : stop === 'mid' ? 'Halfway between them' : `What sets ${short(stop === 'a' ? A || '' : Bn || '')} apart from ${short(stop === 'a' ? Bn || '' : A || '')}`;
+      : stop === 'mid' ? 'Halfway between them' : `What sets ${stop === 'a' ? pr.labA || '' : pr.labB || ''} apart from ${stop === 'a' ? pr.labB || '' : pr.labA || ''}`;
     if (!pr.ok) { el.innerHTML = ''; return; }
     if (TR.wordUse && TR.pw) return trWordUse(el, pr);
     if (!PAS) { el.innerHTML = '<p class="small">Loading passages…</p>'; loadPassages(); return; }
     const rec = PAS.pair[`${p}|${A}|${Bn}`] || (PAS.pair[`${p}|${Bn}|${A}`] && (r => ({ a: r.b, b: r.a, mid: r.mid && { a: r.mid.b, b: r.mid.a } }))(PAS.pair[`${p}|${Bn}|${A}`]));
     let seq = [], head = '';
     const tagA = i => ({ i, s: 'A' }), tagB = i => ({ i, s: 'B' });
-    if (TR.pview === 'spot') {
+    if (pr.multi && TR.pview !== 'drift' && TR.pview !== 'driftb') {   // hand-made sides: no passages were chosen for this split
+      const typ = (list, tag) => list.flatMap(s => (((PAS.cell[`${s}|${p}`] || {}).typical) || []).slice(0, 2).map(tag));
+      seq = [...typ(pr.sides.a, tagA), ...typ(pr.sides.b, tagB)];
+      head = `No passages are chosen for this exact split of sides. Instead: two typical passages from each show on side A (${pr.labA}) and side B (${pr.labB}).`;
+    } else if (TR.pview === 'spot') {
       if (!rec) { el.innerHTML = '<p class="small">No pair passages stored for these two shows this period.</p>'; return; }
       // Same 3 stops as the words (audit item 10): A's side = A's mentions furthest toward A along the A–B line;
       // middle = each show's mentions halfway along that line, alternating; B's side = B's mentions furthest toward B.
@@ -4264,18 +4410,20 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   }
   // A picked word in use: each side's passages, labelled by how close they really are (wordex ls / ms / md / p90).
   function trWordUse(el, pr) {
-    const sides = trWordSides(TR.pw, pr.p, TR.pp);
+    const sides = trWordSides(TR.pw, pr.p, TR.pp, trWho(pr));
     if (typeof sides === 'string') { el.innerHTML = sides; return; }
     const n = 6;
     el.innerHTML = sides.join('') + `<div class="trPager"><button type="button" data-tr="ppp" aria-label="Previous passages">◀</button><span class="small">Passage ${TR.pp % n + 1} for each show</span><button type="button" data-tr="ppn" aria-label="Next passages">▶</button>` +
       `<button type="button" class="trLink" data-tr="unword">← Back to this spot</button></div>`;
   }
   // Each side's passage for word w (page pg), labelled by how close it really is: USES THE WORD / CLOSE IN MEANING / NOTHING CLOSE.
-  function trWordSides(w, p, pg0) {
+  // who: [[show, 'A' | 'B', class], ...]; one block per show (with sides, every show on either side)
+  const trWho = pr => pr && pr.multi ? [...pr.sides.a.map(s => [s, 'A', 'ta']), ...pr.sides.b.map(s => [s, 'B', 'tb'])] : [[state.a, 'A', 'ta'], [state.b, 'B', 'tb']];
+  function trWordSides(w, p, pg0, who) {
     if (!HAS_WXP) return '<p class="small">This bundle has no word passages.</p>';
     const src = wxPart(p);
     if (!src) { loadWxPart(p).then(x => { if (x) trUpdate(); }); return '<p class="small">Loading passages for this word…</p>'; }
-    return [[state.a, 'A', 'ta'], [state.b, 'B', 'tb']].map(([s, L, cl]) => {
+    return (who || [[state.a, 'A', 'ta'], [state.b, 'B', 'tb']]).map(([s, L, cl]) => {
       const r = src.ex[`c|${s}|${p}|${w}`];
       if (!r) return `<div class="trSide"><p class="trSideH ${cl}">${L} · ${esc(short(s))}</p><p class="small">No passages stored for this word.</p></div>`;
       const items = [...r.l.map((i, k) => ({ i, sc: (r.ls || [])[k], kind: 'uses' })), ...r.m.map((i, k) => ({ i, sc: (r.ms || [])[k], kind: r.p90 !== undefined && r.p90 !== null && (r.ms || [])[k] >= r.p90 ? 'close' : 'none' }))];
@@ -4288,7 +4436,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // Word chart of the drawer, drawn from TR._dctx so zooming redraws only the chart.
   function trDChartSvg() {
     const c = TR._dctx; if (!c) return '';
-    const { rows, sel, top3, extremes, colOf, lean, V0, V1, A, Bn } = c;
+    const { rows, sel, top3, extremes, colOf, lean, V0, V1, labA, labB } = c;
     const half = (V1 - V0) / 2 / TR.dz;
     const lo = v => Math.max(V0, Math.min(V1 - 2 * half, v - half));
     const a0 = lo(TR.dcx), a1 = a0 + 2 * half, b0 = lo(TR.dcy), b1 = b0 + 2 * half;
@@ -4323,8 +4471,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     return `<div class="trDTip" id="trDTip" hidden></div><svg class="trDChart" viewBox="0 0 620 520" role="img" aria-label="Each word placed by how close it is to each show's use of the term">` +
       `<defs><clipPath id="trDClip"><rect x="70" y="10" width="530" height="450"/></clipPath></defs>` +
       `<rect x="70" y="10" width="530" height="450" fill="#FBFBF8" stroke="#E2E4DE"/><g clip-path="url(#trDClip)">${guides}${dots}${labels}</g>${zoomNote}` +
-      `<text x="335" y="500" text-anchor="middle" font-size="13" font-weight="600" fill="#1F5FAE">Closeness to A · ${esc(short(A))}’s language →</text>` +
-      `<text transform="translate(26 235) rotate(-90)" text-anchor="middle" font-size="13" font-weight="600" fill="#A9431B">Closeness to B · ${esc(short(Bn))}’s language →</text></svg>`;
+      `<text x="335" y="500" text-anchor="middle" font-size="13" font-weight="600" fill="#1F5FAE">Closeness to A · ${esc(labA)}’s language →</text>` +
+      `<text transform="translate(26 235) rotate(-90)" text-anchor="middle" font-size="13" font-weight="600" fill="#A9431B">Closeness to B · ${esc(labB)}’s language →</text></svg>`;
   }
   // Zoom the drawer chart by f, keeping the value under (fx, fy) (0..1 across the plot) in place.
   function trDZoom(f, fx = 0.5, fy = 0.5) {
@@ -4336,17 +4484,19 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   }
   // ── the drawer: the full comparison of the same pair, beside the map (H3) ──
   function trDrawer(pr, words) {
-    const el = document.getElementById('trDrawer'), p = pr.p, A = state.a, Bn = state.b;
-    const e = edgeFor(A, Bn, p);
+    const el = document.getElementById('trDrawer'), p = pr.p, A = state.a, Bn = state.b, labA = pr.labA, labB = pr.labB;
+    const e = pr.multi ? trSideDist(pr.muA, pr.vA, pr.muB, pr.vB) : edgeFor(A, Bn, p);
     let head = `<button type="button" class="trBack" data-tr="close">← Back to this spot</button>` +
-      `<span class="trKick">FULL COMPARISON · SAME PAIR AS THE MIX LINE</span>` +
-      `<h3>What sets <span class="ca2">A · ${esc(short(A))}</span> and <span class="cb2">B · ${esc(short(Bn))}</span> apart?</h3>`;
+      `<span class="trKick">FULL COMPARISON · SAME ${pr.multi ? 'SIDES' : 'PAIR'} AS THE MIX LINE</span>` +
+      `<h3>What sets <span class="ca2">A · ${esc(labA)}</span> and <span class="cb2">B · ${esc(labB)}</span> apart?</h3>`;
     if (!e) { el.innerHTML = head + `<p class="small">These two shows can’t be compared as a pair this period (too few episodes on one side). Section 4 has each show’s own words.</p>`; return; }
     const ds = EDGES.filter(x => x.period === p).map(x => x.dist).sort((u, v) => u - v);
-    const prev = placedPeriods.filter(q => q < p).slice(-1)[0], ep = prev !== undefined && edgeFor(A, Bn, prev);
-    head += `<div class="trDDist">Vocabulary difference <b>${e.dist.toFixed(2)}</b>${e.lo > 1e-9 ? '' : ' <span class="small">(within ordinary variation)</span>'}` +
+    const prev = placedPeriods.filter(q => q < p).slice(-1)[0], ep = prev !== undefined && (pr.multi ? trSideDistAt(pr, prev) : edgeFor(A, Bn, prev));
+    head += `<div class="trDDist">Vocabulary difference <b>${e.dist.toFixed(2)}</b>${e.lo > 1e-9 ? '' : ' <span class="small">(within ordinary variation)</span>'}${pr.multi ? ' <span class="small">(approximate range)</span>' : ''}` +
       rangeBar({ n: e.dist, lo: e.lo, hi: e.hi, typ: ds.length ? ds[Math.floor(ds.length / 2)] : null, prev: ep ? ep.dist : null }) + '</div>';
-    const rows = HAS_CLOUD ? cloudRows(p, `c|${e.period}|${e.a}|${e.b}`, e.a !== A) : null;
+    const sr = pr.multi ? trSideRows(pr) : null;
+    if (sr && !sr.rows) { el.innerHTML = head + `<p class="small">${sr.loading ? 'Loading the word vectors…' : esc(sr.err || 'No word chart.')}</p>`; return; }
+    const rows = pr.multi ? sr.rows : HAS_CLOUD ? cloudRows(p, `c|${e.period}|${e.a}|${e.b}`, e.a !== A) : null;
     if (!rows) {
       if (HAS_CLOUD && CLOUD_PERIODS.has(p) && !cloudPart(p)) { loadCloud(p).then(x => { if (x) trUpdate(); }); el.innerHTML = head + '<p class="small">Loading the words…</p>'; }
       else el.innerHTML = head + '<p class="small">No word chart is stored for this pair this period.</p>';
@@ -4360,9 +4510,9 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const colOf = r => lean(r) < -0.15 ? css('--a') : lean(r) > 0.15 ? css('--b') : '#8A93A3';
     // value space: the same range on both axes, from the data; the drawer zoom (TR.dz, centre TR.dcx / TR.dcy) shows part of it
     const vals = rows.flatMap(r => [r.ca, r.cb]), V0 = Math.max(0, Math.floor(Math.min(...vals) * 20) / 20), V1 = Math.min(1, Math.ceil(Math.max(...vals) * 20) / 20 + 0.02);
-    const dkey = `${A}|${Bn}|${p}`;
+    const dkey = `${pr.sides.a.join(',')}|${pr.sides.b.join(',')}|${p}`;
     if (TR._dkey !== dkey) { TR._dkey = dkey; TR.dz = 1; TR.dcx = TR.dcy = (V0 + V1) / 2; }
-    TR._dctx = { rows, sel, top3, extremes, colOf, lean, V0, V1, A, Bn };
+    TR._dctx = { rows, sel, top3, extremes, colOf, lean, V0, V1, A, Bn, labA, labB };
     // drawer spacing (2026-12-11): zoom buttons sit on the chart's bottom-left corner (low closeness to both: never a word
     // there); the Ctrl-scroll hint is their tooltip. The three ringed words get their own row.
     const zt = 'Zoom the word chart. Or hold Ctrl and scroll over the chart; drag to move when zoomed in.';
@@ -4371,10 +4521,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       (top3.length ? `<div class="trTop3"><p class="small">Top words at the pin (ringed on the chart):</p><div class="trTop3Row">${top3.map((w, k) => `<button type="button" data-tr="dword" data-w="${esc(w)}" aria-pressed="${w === sel}">${k + 1} · ${esc(w)}</button>`).join('')}</div><p class="small">Pick one to read it and to shade the land by it.</p></div>` : '') +
       `<details class="trHelp"><summary>How to read this chart</summary><p>Each dot is a word, placed by how close it is to how A talks about the term (across) and how B does (up). Words above the diagonal describe B better, below it A; the dashed lines mark 1.5× and 2× closer. Labels show for the most one-sided words, the selected word and the ringed words, which are the top three words where the pin stands (numbered). Point at any dot to see its word; click it to read it in use and to shade the land by it. Zoom with + and −, or hold Ctrl and scroll over the chart; zoomed in, every word in view is labelled where it fits, and you can drag to move around.</p></details>`;
     const PG = 6, pages = Math.ceil(order.length / PG), wp = TR.dwp % pages;
-    const key = `<p class="small trChipKey">Outline: <span style="border-color:${css('--a')}">closer to ${esc(short(A))}</span> <span style="border-color:${css('--b')}">closer to ${esc(short(Bn))}</span> <span style="border-color:#8A93A3">about equally close</span></p>`;
+    const key = `<p class="small trChipKey">Outline: <span style="border-color:${css('--a')}">closer to ${esc(labA)}</span> <span style="border-color:${css('--b')}">closer to ${esc(labB)}</span> <span style="border-color:#8A93A3">about equally close</span></p>`;
     const chips = key + `<div class="trPager"><button type="button" data-tr="dwb" aria-label="Previous words">◀</button><span class="small"><b>Word list ${wp * PG + 1}–${Math.min(order.length, wp * PG + PG)} of ${order.length}</b></span><button type="button" data-tr="dwn" aria-label="Next words">▶</button></div>` +
       `<div class="trChips">${order.slice(wp * PG, wp * PG + PG).map(r => `<button type="button" data-tr="dword" data-w="${esc(r.w)}" style="border-color:${colOf(r)};${r.w === sel ? `background:${colOf(r)};color:#fff` : ''}">${esc(r.w)}</button>`).join('')}</div>`;
-    const sides = trWordSides(sel, p, TR.dpp);
+    const sides = trWordSides(sel, p, TR.dpp, trWho(pr));
     const use = `<h4 class="trSel">${esc(sel)}</h4>` + (typeof sides === 'string' ? sides : sides.join('') +
       `<div class="trPager"><button type="button" data-tr="dpb" aria-label="Previous passages">◀</button><span class="small">Passage ${TR.dpp % 6 + 1} of 6 for each show</span><button type="button" data-tr="dpn" aria-label="Next passages">▶</button></div>`);
     el.innerHTML = head + chart + chips + use + `<button type="button" class="trLink" data-tr="sec4">Section 4: word groups, bars and more →</button>`;
@@ -4404,7 +4554,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     btn.textContent = TR.profile ? '▾ Hide the height along the mix line' : '▸ Show the height along the mix line';
     btn.setAttribute('aria-expanded', TR.profile); el.hidden = !TR.profile || !pr.ok;
     if (el.hidden) return;
-    const a = trXY(pr.A), b = trXY(pr.B), prof = [];
+    const a = pr.xyA, b = pr.xyB, prof = [];
     for (let i = 0; i <= 40; i++) { const g = i / 40; prof.push(trF(4 + 618 * g) + ',' + trF(60 - 54 * trDens(a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g))); }
     el.innerHTML = `<svg viewBox="0 0 626 64" width="100%" height="64" aria-hidden="true"><polygon points="4,62 ${prof.join(' ')} 622,62" fill="#E4E8DF"/>` +
       `<polyline points="${prof.join(' ')}" fill="none" stroke="#6E7A63" stroke-width="2"/><line x1="${trF(4 + 618 * f)}" x2="${trF(4 + 618 * f)}" y1="2" y2="62" stroke="#1B2230" stroke-width="2"/>` +
@@ -4429,8 +4579,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         ww = 'The terrain’s Full comparison already has the A–B word chart. Here: what sets each show apart from every other show on the map, and each show’s own closest words.'; }
       else if (k === 'tri' || k === 'ties') {
         if (k === 'ties' && !TR_S4.setTies) { TR_S4.setTies = true; if (!state.view.words.ties || state.view.words.ties === 'pull') state.view.words.ties = TR_S4.autoTies = 'pull2'; }
-        tt = 'Compare C and D here';
-        ww = 'The terrain marks C and D, but its mix line and Full comparison cover A and B only. The word charts for the other pairs are here.'; }
+        tt = 'Each pair of shows, one by one';
+        ww = 'On the terrain you can put C and D on side A or B (Sides, above the map). Here: the word chart for each pair of shows on its own, with the stored ranges and passages.'; }
       else if (k === 'gpair') { if (!TR_S4.setG) { TR_S4.setG = true; if (!state.view.words.gpair || state.view.words.gpair === 'gpull') state.view.words.gpair = TR_S4.autoG = 'gtop'; }
         tt = 'Each group’s own closest words';
         ww = 'The terrain’s groups card already has the words that pull the two groups apart. Here: the words closest to how each group uses the term, and the same pull chart in full.'; }
