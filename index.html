@@ -3356,6 +3356,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain C/D and section 4 (2026-12-11, apply_terrain_cd.py): shows C and D marked and named on the land (no mix); section 4's
+  // title and first view say what it adds while the terrain is on.
   // terrain mode switch (2026-12-11, apply_terrain_modeswitch.py): Compare shows / Compare podcast groups in the terrain switch row.
   // terrain B drift (2026-12-11, apply_terrain_bdrift.py): "How B changed since last period" next to A's; options named after the shows. Drawer: zoom buttons on the chart's
   // bottom-left corner, ringed words on their own row, a key for the word-list outline colours.
@@ -3888,6 +3890,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (!TR.on || !TR.built) return;
     trSize();   // first: everything below draws at the current map size
     const G = trG(), SA = G ? '' : state.a, SB = G ? '' : state.b;   // in groups mode no show is A or B
+    const SC = G ? '' : state.c, SD = G ? '' : state.d;   // shows C and D: marked and named on the land; the mix stays A–B
+    const key4 = s => s === SA || s === SB || (!!s && (s === SC || s === SD));
     const panel0 = document.getElementById('terrainPanel');
     document.getElementById('trBox').closest('.trGrid').classList.toggle('grp', G);
     const pr = trPair(), p = pr.p, P = trProj(), f = TR.step / 10;
@@ -3973,11 +3977,11 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const shadeCol = t => `rgb(${Math.round(200 - 15 * t)},${Math.round(200 - 60 * t)},${Math.round(215 - 60 * t)})`;
     const cvOf = new Map(cvs ? cvs.map(o => [o.n.show, o.v]) : []);
     const gm = G ? [state.ga, state.gb].map(g => new Set(((g && gnodeAt(g, p)) || {}).members || [])) : null;
-    for (const n of here.slice().sort((u, v) => (u.show === SA || u.show === SB) - (v.show === SA || v.show === SB))) {
-      const [x, y] = trXY(n), q = P.P2(x, y), isA = n.show === SA, isB = n.show === SB, thin = isThin(n);
-      if (isA || isB) { TR._fit.push(q); TR._fitAB.push(q); }
+    for (const n of here.slice().sort((u, v) => key4(u.show) - key4(v.show))) {
+      const [x, y] = trXY(n), q = P.P2(x, y), isC = !!SC && n.show === SC, isD = !!SD && n.show === SD, isA = n.show === SA || isC || isD, isB = n.show === SB, thin = isThin(n);
+      if (n.show === SA || isB) { TR._fit.push(q); TR._fitAB.push(q); }
       const cvv = cvOf.get(n.show);
-      const fill = isA ? css('--a') : isB ? css('--b') : thin ? '#14161B' : cvv !== undefined ? shadeCol((cvv - cvs.lo) / cvs.span) : '#C9CDD4';
+      const fill = isC ? css('--c') : isD ? css('--d') : n.show === SA ? css('--a') : isB ? css('--b') : thin ? '#14161B' : cvv !== undefined ? shadeCol((cvv - cvs.lo) / cvs.span) : '#C9CDD4';
       // groups mode: members of group A / B get a ring in its colour; other shows fade
       const inA = G && gm[0].has(n.show), inB = G && gm[1].has(n.show), gcol = inA ? (P.is3 ? '#7FB3F2' : css('--a')) : inB ? (P.is3 ? '#F29A72' : css('--b')) : null;
       out.push(`<circle data-show="${esc(n.show)}" cx="${trF(q[0])}" cy="${trF(q[1])}" r="${((isA || isB ? 7 : 4.5) * iz).toFixed(2)}" fill="${fill}" stroke="${gcol || (thin && !isA && !isB ? '#C9CDD4' : '#14161B')}" stroke-width="${gcol ? 2.5 : 1.5}" vector-effect="non-scaling-stroke"${thin && !isA && !isB ? ' stroke-dasharray="2 2"' : ''}${G && !gcol ? ' opacity="0.4"' : ''} style="cursor:${G ? 'default' : 'pointer'}"/>`);
@@ -4019,9 +4023,9 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     let nNamed = 0;
     const scrOf = new Map(here.map(n => { const q = P.P2(...trXY(n)); return [n.show, V.scr(q[0], q[1])]; }));
     const roomy = n => { const a = scrOf.get(n.show); return here.every(m => m === n || Math.hypot(scrOf.get(m.show)[0] - a[0], scrOf.get(m.show)[1] - a[1]) >= 56); };
-    here.slice().sort((u, v) => ((v.show === SA || v.show === SB) - (u.show === SA || u.show === SB)) || (auto ? (v.n - u.n) : 0) || (trDens(...trXY(v)) - trDens(...trXY(u))))
+    here.slice().sort((u, v) => (key4(v.show) - key4(u.show)) || (auto ? (v.n - u.n) : 0) || (trDens(...trXY(v)) - trDens(...trXY(u))))
       .forEach(n => {
-        const key2 = n.show === SA || n.show === SB, q = P.P2(...trXY(n)), [sx, sy] = V.scr(q[0], q[1]);
+        const key2 = key4(n.show), q = P.P2(...trXY(n)), [sx, sy] = V.scr(q[0], q[1]);
         if (sx < -20 || sx > TR_PW + 20 || sy < -10 || sy > TR_PH + 10) return;
         if (!key2 && !allNames && !roomy(n)) return;
         if (!key2 && auto && nNamed >= Math.round(TR_NAMES_MAX * TR_PW * TR_PH / (560 * 410))) return;   // same density on a larger map
@@ -4032,7 +4036,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         if (!key2 && (bx[0] < 2 || bx[2] > TR_PW - 2)) return;
         if (hit(bx) && !key2) return;
         placed.push(bx); if (!key2) nNamed++;
-        tags.push(`<span style="${halo};left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:${fs}px;font-weight:${key2 ? 700 : 500};color:${n.show === SA ? '#8DBBFF' : n.show === SB ? '#FFAE85' : '#E6E8EB'}">${esc(nm)}</span>`);
+        tags.push(`<span style="${halo};left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:${fs}px;font-weight:${key2 ? 700 : 500};color:${n.show === SA ? '#8DBBFF' : n.show === SB ? '#FFAE85' : SC && n.show === SC ? '#A99BFF' : SD && n.show === SD ? '#5FD6A8' : '#E6E8EB'}">${esc(SC && n.show === SC ? 'C · ' : SD && n.show === SD ? 'D · ' : '')}${esc(nm)}</span>`);
       });
     if (mixTag) tags.push(mixTag);
     document.getElementById('trTags').innerHTML = tags.join('');
@@ -4410,6 +4414,38 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // Entry point from render(): show or hide the panel, then draw it.
   // Compare shows / groups while the terrain view is on (2026-12-11, apply_terrain_modeswitch.py): section 3's own buttons
   // sit in #mapPanel, which the terrain view hides, so the same switch is added to the terrain switch row.
+  // Section 4 while the terrain is on (2026-12-11, apply_terrain_cd.py): its A–B word chart and the groups' pull lists are
+  // already in the terrain (Full comparison, the groups card), so section 4 gets a title saying what it adds, and its first
+  // view is one the terrain does not show (unless the reader picked one). DRAFT wording, for the text rewrite.
+  const TR_S4 = {};
+  function trSec4() {
+    const t = document.getElementById('sect4'), w = t && t.parentElement.querySelector('.dwhy'); if (!t || !w) return;
+    if (TR_S4.t === undefined) { TR_S4.t = t.textContent; TR_S4.w = w.textContent; }
+    const k = kind();
+    let tt = TR_S4.t, ww = TR_S4.w;
+    if (TR.on) {
+      if (k === 'pair') { if (!TR_S4.setPair) { TR_S4.setPair = true; if (!state.view.words.pair || state.view.words.pair === 'pull') state.view.words.pair = TR_S4.autoPair = HAS_REST ? 'rest2' : 'top2'; }
+        tt = 'Beyond the pair: each show against the whole map';
+        ww = 'The terrain’s Full comparison already has the A–B word chart. Here: what sets each show apart from every other show on the map, and each show’s own closest words.'; }
+      else if (k === 'tri' || k === 'ties') {
+        if (k === 'ties' && !TR_S4.setTies) { TR_S4.setTies = true; if (!state.view.words.ties || state.view.words.ties === 'pull') state.view.words.ties = TR_S4.autoTies = 'pull2'; }
+        tt = 'Compare C and D here';
+        ww = 'The terrain marks C and D, but its mix line and Full comparison cover A and B only. The word charts for the other pairs are here.'; }
+      else if (k === 'gpair') { if (!TR_S4.setG) { TR_S4.setG = true; if (!state.view.words.gpair || state.view.words.gpair === 'gpull') state.view.words.gpair = TR_S4.autoG = 'gtop'; }
+        tt = 'Each group’s own closest words';
+        ww = 'The terrain’s groups card already has the words that pull the two groups apart. Here: the words closest to how each group uses the term, and the same pull chart in full.'; }
+      else if (k === 'one') {
+        tt = 'What sets this show apart from the rest of the map';
+        ww = 'Pick show B too for the terrain’s mix line and Full comparison. Here: one show against every other show on the map, its closest words, and how they change over time.'; }
+    }
+    if (!TR.on) {   // terrain off: give back section 4's usual first view, unless the reader picked another one meanwhile
+      if (TR_S4.setPair && state.view.words.pair === TR_S4.autoPair) state.view.words.pair = 'pull';
+      if (TR_S4.setG && state.view.words.gpair === TR_S4.autoG) state.view.words.gpair = 'gpull';
+      if (TR_S4.setTies && state.view.words.ties === TR_S4.autoTies) state.view.words.ties = 'pull';
+      TR_S4.setPair = TR_S4.setG = TR_S4.setTies = false; TR_S4.autoPair = TR_S4.autoG = TR_S4.autoTies = null; }
+    if (t.textContent !== tt) t.textContent = tt;
+    if (w.textContent !== ww) w.textContent = ww;
+  }
   function trModeSeg() {
     const row = document.getElementById('trSwitchRow'); if (!row) return;
     let seg = document.getElementById('trModeSeg');
@@ -4424,7 +4460,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const sw = document.getElementById('trOn'); if (sw) sw.checked = TR.on;
     const panel = document.getElementById('terrainPanel'), map = document.getElementById('mapPanel'), grp = document.getElementById('trGroups');
     const show = TR.on;   // shows and groups mode (groups drawn on the land since 2026-12-11)
-    trModeSeg();
+    trModeSeg(); trSec4();
     if (grp) grp.hidden = true;
     panel.hidden = !show; map.hidden = TR.on;
     if (!show || !state.open[3]) return;
