@@ -708,14 +708,14 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .tr3d { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 600; }
 .tr3d button { font: inherit; min-height: 44px; min-width: 44px; border: 1px solid #B9BDB5; border-radius: 8px; background: #fff; cursor: pointer; }
 .tr3d input { width: 84px; accent-color: #1B2230; }
-.trBox { position: relative; width: 100%; max-width: 636px; height: 482px; overflow: hidden; }
-.trBoxIn { position: absolute; left: 0; top: 0; width: 636px; height: 482px; transform-origin: 0 0; }
+.trBox { --trPW: 560px; --trPH: 410px; position: relative; width: 100%; max-width: calc(var(--trPW) + 76px); height: calc(var(--trPH) + 72px); overflow: hidden; }
+.trBoxIn { position: absolute; left: 0; top: 0; width: calc(var(--trPW) + 76px); height: calc(var(--trPH) + 72px); transform-origin: 0 0; }
 .trEdges { position: absolute; inset: 0; pointer-events: none; }
 .trEdge { pointer-events: auto; cursor: help; font: inherit; position: absolute; white-space: nowrap; line-height: 13px; font-size: 12px; color: #1B2230; text-align: center; padding: 2px 7px; background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 6px; transition: left .35s ease, top .35s ease, transform .35s ease; }
 .trEdge svg { display: inline-block; margin-left: 6px; vertical-align: middle; transition: transform .35s ease; }
 .trEdge i { font-family: "Source Serif 4", Georgia, serif; font-size: 11px; color: var(--muted); }
 .trAi { font-size: 9px; font-weight: 600; color: #6B7280; }
-.trMap { position: absolute; left: 38px; top: 36px; width: 560px; height: 410px; overflow: hidden; border-radius: 6px; background: #14161B; }
+.trMap { position: absolute; left: 38px; top: 36px; width: var(--trPW); height: var(--trPH); overflow: hidden; border-radius: 6px; background: #14161B; }
 .trMap canvas, .trMap svg { position: absolute; left: 0; top: 0; }
 .trMap canvas { transition: opacity .2s; }
 .trMap svg { touch-action: none; outline-offset: 2px; }
@@ -835,6 +835,11 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trRet:hover { animation-play-state: paused; } .trRet:hover .trRetBar { animation-play-state: paused; }
 @keyframes trRetFade { 0% { opacity: 1; } 70% { opacity: .75; } 100% { opacity: .25; } }
 @keyframes trRetBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* Larger map (2026-12-11): one column; the map card spans the page and the map is centred in it */
+.trGrid.big { grid-template-columns: minmax(0, 1fr); }
+.trGrid.big .trBox { margin: 0 auto; }
+.trGrid.big .trRight { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.trZoom .trBigBtn { font-size: 16px; }
 </style>
 </head>
 <body>
@@ -3333,6 +3338,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain larger map (2026-12-11, apply_terrain_bigmap.py): a ⤢ button on the map switches to one column with a map up to 2.2x
+  // larger (same land, more room; Auto names scale with the area); the words and passages move below. Remembered per browser.
   // terrain trail dots (2026-12-11, apply_terrain_traildots.py): past points are small filled dots in the show's colour, fading
   // with age, like the flat map's trail; a period with few episodes keeps the dashed, empty circle. Arrowheads point forward in
   // time; clicking a trail point goes to that period, with a "Back to ..." button that fades out over 10 seconds; the land no
@@ -3342,8 +3349,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   const TR = { on: false, view: window.innerWidth < 760 ? 'flat' : '3d', rot: -5, sq: 0.85, zoom: 1, vx: 0, vy: 0,
     step: 5, pairKey: '', pview: 'spot', pp: 0, pw: null, word: null, paint: false, more: false, hover: null,
     histHover: false, profile: false, wordUse: false, built: false, autoFit: true, needFit: true, names: 'auto', drawer: false, dw: null, dwp: 0, dpp: 0, dhover: null };
+  try { TR.big = localStorage.getItem('terrainBig') === '1'; } catch (e) {}
   try { TR.on = URLQ.get('terrain') === '1' || (URLQ.get('terrain') !== '0' && localStorage.getItem('terrainView') === '1'); } catch (e) {}
-  const TR_W = 600, TR_H = 440, TR_PW = 560, TR_PH = 410, TR_NAMES_MAX = 18;   // TR_NAMES_MAX: other show names in view, Names = Auto           // model space and the map panel (CSS px)
+  const TR_W = 600, TR_H = 440, TR_NAMES_MAX = 18;
+  let TR_PW = 560, TR_PH = 410;   // map panel size; "Larger map" scales both by the same factor (same model area, more pixels)   // TR_NAMES_MAX: other show names in view, Names = Auto           // model space and the map panel (CSS px)
   const TR_LV = [0.10, 0.22, 0.36, 0.52, 0.68, 0.84];
   const TR_ZMAX = 40;                                                   // close-up exploring: + (x1.4 per click) goes to 40x the whole frame
   const TR_FILL = ['#1A1D23', '#20242B', '#272C33', '#2F353B', '#383F44', '#424A4E'];
@@ -3426,6 +3435,24 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   }
   function trRecenter(b) { if (!b || TR.autoFit) return; const P = trProj(), r = P.proj(b[0], b[1], trDens(b[0], b[1]) * P.K); TR.vx = r[0] - 300; TR.vy = r[1] - 220; }
   const trTurn = ch => { const b = TR.view === '3d' && !TR.autoFit ? trAnchor() : null; Object.assign(TR, ch); if (TR.autoFit) TR.needFit = true; else trRecenter(b); };
+
+  // Map size. Normal: 560 x 410 (narrow screens scale the whole box down). Larger map (2026-12-11): one column, and the map grows
+  // to the page width and the window height (up to 2.2x), keeping its shape, so the same area of land is drawn with more room.
+  function trSize() {
+    const box = document.getElementById('trBox'), grid = box.closest('.trGrid'), btn = document.querySelector('.trBigBtn');
+    grid.classList.toggle('big', !!TR.big);
+    if (btn) { btn.setAttribute('aria-pressed', !!TR.big); btn.textContent = TR.big ? '⤡' : '⤢';
+      btn.title = TR.big ? 'Smaller map: words and passages back beside the map' : 'Larger map: the map uses the full page width; the words and passages move below it'; }
+    let s = 1;
+    if (TR.big) s = Math.max(1, Math.min(2.2, (box.parentElement.clientWidth - 16 - 76) / 560, (window.innerHeight - 150 - 72) / 410));
+    const pw = Math.round(560 * s), ph = Math.round(410 * s);
+    if (pw !== TR_PW || ph !== TR_PH) { TR_PW = pw; TR_PH = ph;
+      box.style.setProperty('--trPW', pw + 'px'); box.style.setProperty('--trPH', ph + 'px');
+      const svg = document.getElementById('trSvg'); svg.setAttribute('width', pw); svg.setAttribute('height', ph); }
+    const k = Math.min(1, (box.parentElement.clientWidth - 16) / (TR_PW + 76));
+    if (k > 0) { document.getElementById('trBoxIn').style.transform = k < 1 ? `scale(${k.toFixed(3)})` : ''; box.style.height = ((TR_PH + 72) * k).toFixed(0) + 'px'; }
+  }
+  window.addEventListener('resize', () => { if (TR.on && TR.big && TR.built) { clearTimeout(TR._rsT); TR._rsT = setTimeout(() => trUpdate(), 150); } });
 
   // The pair on the map: shows A and B in this period (both must be placed for the mix line).
   function trPair() {
@@ -3525,6 +3552,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
                 <button type="button" data-tr="period" title="Zoom to the shows on the map this period (the frame itself stays the same in every period)">This period</button>
                 <button type="button" data-tr="fit" title="Zoom in on the two picked shows (All shows the whole map, paths included)">Fit A–B</button>
                 <button type="button" data-tr="all" title="Back to the whole map">All</button>
+                <button type="button" data-tr="big" class="trBigBtn" aria-pressed="false" title="Larger map: the map uses the full page width; the words and passages move below it">⤢</button>
               </div>
               <div class="trKeeps" id="trKeeps" title="The flat map keeps this share of the differences between shows; the rest is lost when 100 dimensions are squeezed into two."></div>
               <div class="trNote" id="trMapNote" hidden></div>
@@ -3675,6 +3703,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const a = b.dataset.tr;
     if (['zin', 'zout', 'all', 'fit'].includes(a)) TR.autoFit = false;
     if (a === 'period') TR.autoFit = TR.needFit = true;
+    if (a === 'big') { TR.big = !TR.big; try { localStorage.setItem('terrainBig', TR.big ? '1' : '0'); } catch (err) {}
+      trUpdate(); document.getElementById('trBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
     if (a === 'flat' || a === '3d') TR.view = a;
     else if (a === 'rot') trTurn({ rot: TR.rot + 20 });
     else if (a === 'zin') TR.zoom = Math.min(TR_ZMAX, TR.zoom * 1.4);
@@ -3802,6 +3832,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // ── one update of everything that moves ───────────────────────────────
   function trUpdate(fast) {
     if (!TR.on || !TR.built) return;
+    trSize();   // first: everything below draws at the current map size
     const pr = trPair(), p = pr.p, P = trProj(), f = TR.step / 10;
     if (trPtsP !== `${trMk()}|${p}`) { trPts = trSolidAt(p); trPtsP = `${trMk()}|${p}`; TR_MAX = trMax(); }
     document.getElementById('trMapMode').value = trMk(); document.getElementById('trTrail').value = state.trail;
@@ -3817,9 +3848,6 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const key = `${state.a}|${state.b}|${p}`;
     if (TR.pairKey !== key) { if (TR.pairKey && TR.pairKey.split('|').slice(0, 2).join('|') !== `${state.a}|${state.b}`) { TR.step = 5; TR.pw = null; TR.wordUse = false; } TR.pairKey = key; TR.pp = 0; }
     const panel = document.getElementById('terrainPanel');
-    { // narrow screens: the whole map box scales down to the card (pointer maths use the scaled size)
-      const box = document.getElementById('trBox'), k = Math.min(1, (box.parentElement.clientWidth - 16) / 636);
-      if (k > 0) { document.getElementById('trBoxIn').style.transform = k < 1 ? `scale(${k.toFixed(3)})` : ''; box.style.height = (482 * k).toFixed(0) + 'px'; } }
     panel.querySelector('[data-tr="flat"]').setAttribute('aria-pressed', !P.is3);
     panel.querySelector('[data-tr="3d"]').setAttribute('aria-pressed', P.is3);
     panel.querySelector('.tr3d').hidden = !P.is3;
@@ -3843,7 +3871,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     }
     trLand(P, V, shadeAt);
     // ── SVG overlay: axes, paths, dots, mix line, pin ──
-    const iz = 1 / TR.zoom, out = [];
+    const iz = 1 / (TR.zoom * TR_PW / 560), out = [];   // marks keep their size in pixels on the larger map
     out.push(...[[0, 220, 600, 220], [300, 0, 300, 440]].map(([x1, y1, x2, y2]) => { const u = P.proj(x1, y1, 0), v = P.proj(x2, y2, 0);
       return `<line x1="${trF(u[0])}" y1="${trF(u[1])}" x2="${trF(v[0])}" y2="${trF(v[1])}" stroke="#fff" stroke-opacity="0.25" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`; }));
     TR._fit = []; TR._fitAB = [];
@@ -3926,7 +3954,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         const key2 = n.show === state.a || n.show === state.b, q = P.P2(...trXY(n)), [sx, sy] = V.scr(q[0], q[1]);
         if (sx < -20 || sx > TR_PW + 20 || sy < -10 || sy > TR_PH + 10) return;
         if (!key2 && !allNames && !roomy(n)) return;
-        if (!key2 && auto && nNamed >= TR_NAMES_MAX) return;
+        if (!key2 && auto && nNamed >= Math.round(TR_NAMES_MAX * TR_PW * TR_PH / (560 * 410))) return;   // same density on a larger map
         const nm = short(n.show) + (n.n < 15 ? ` (n=${n.n}${isThin(n) ? ', rough' : ''})` : ''), fs = key2 ? 13 : 11, wd = nm.length * fs * 0.56;
         const hit = bx => placed.some(o => bx[0] - gap[0] < o[2] && bx[2] + gap[0] > o[0] && bx[1] - gap[1] < o[3] && bx[3] + gap[1] > o[1]);
         let bx = [sx + 9, sy - 8, sx + 9 + wd, sy + 8];
@@ -3961,7 +3989,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (!lab || lab.length < 2) { document.getElementById('trEdges').innerHTML = ''; return; }
     const ttl = (k, side) => axAiOk(ai, k) && ai[k][side] && ai[k][side].label ? [ai[k][side].label, true] : [(lab[k][side] || []).slice(0, 3).join(', '), false];
     const wds = (k, side) => (lab[k][side] || []).slice(0, 3).join(' · ');
-    const PC = [280, 205], dirOf = (x, y) => { const u = P.proj(300, 220, 0), v = P.proj(x, y, 0); return [v[0] - u[0], v[1] - u[1]]; };
+    const PC = [TR_PW / 2, TR_PH / 2], dirOf = (x, y) => { const u = P.proj(300, 220, 0), v = P.proj(x, y, 0); return [v[0] - u[0], v[1] - u[1]]; };
     const d1 = dirOf(600, 220), d2 = dirOf(300, 0), hz = d => Math.abs(d[0]) / (Math.hypot(d[0], d[1]) || 1);
     let first = hz(d1) >= hz(d2);
     if (TR._first !== undefined && TR._first !== first && Math.abs(hz(d1) - hz(d2)) < 0.12) first = TR._first;
@@ -3971,10 +3999,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const place = (k, side, d, onSides) => {
       const [t, isAi] = ttl(k, side), w = isAi ? wds(k, side) : '', ax = AXID[k + side];
       const body = `<b>${esc(t)}</b>${isAi ? ' <span class="trAi">AI</span>' : ''}`;
-      if (onSides) { const right = d[0] >= 0, ex = right ? TR_PW : 0, yy = Math.max(70, Math.min(340, PC[1] + d[1] * (ex - PC[0]) / (d[0] || 1e-6))) + 36;
-        return `<button type="button" class="trEdge" data-ax="${ax}" style="top:${yy.toFixed(0)}px;left:${right ? 617 : 19}px;transform:translate(-50%,-50%) rotate(${right ? 90 : -90}deg)">${body}${arrow(d, right ? 90 : -90)}${w ? `<br><i>${esc(w)}</i>` : ''}</button>`; }
-      const down = d[1] >= 0, ey = down ? TR_PH : 0, xx = Math.max(110, Math.min(450, PC[0] + d[0] * (ey - PC[1]) / (d[1] || 1e-6))) + 38;
-      return `<button type="button" class="trEdge" data-ax="${ax}" style="left:${xx.toFixed(0)}px;top:${down ? 464 : 18}px;transform:translate(-50%,-50%)">${body}${arrow(d, 0)}${w ? `<br><i>${esc(w)}</i>` : ''}</button>`;
+      if (onSides) { const right = d[0] >= 0, ex = right ? TR_PW : 0, yy = Math.max(70, Math.min(TR_PH - 70, PC[1] + d[1] * (ex - PC[0]) / (d[0] || 1e-6))) + 36;
+        return `<button type="button" class="trEdge" data-ax="${ax}" style="top:${yy.toFixed(0)}px;left:${right ? TR_PW + 57 : 19}px;transform:translate(-50%,-50%) rotate(${right ? 90 : -90}deg)">${body}${arrow(d, right ? 90 : -90)}${w ? `<br><i>${esc(w)}</i>` : ''}</button>`; }
+      const down = d[1] >= 0, ey = down ? TR_PH : 0, xx = Math.max(110, Math.min(TR_PW - 110, PC[0] + d[0] * (ey - PC[1]) / (d[1] || 1e-6))) + 38;
+      return `<button type="button" class="trEdge" data-ax="${ax}" style="left:${xx.toFixed(0)}px;top:${down ? TR_PH + 54 : 18}px;transform:translate(-50%,-50%)">${body}${arrow(d, 0)}${w ? `<br><i>${esc(w)}</i>` : ''}</button>`;
     };
     document.getElementById('trEdges').innerHTML = place(0, 'neg', [-d1[0], -d1[1]], first) + place(0, 'pos', d1, first) +
       place(1, 'pos', d2, !first) + place(1, 'neg', [-d2[0], -d2[1]], !first);
