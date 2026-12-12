@@ -901,6 +901,21 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trViewSeg button[aria-pressed="true"] { background: #1B2230; color: #fff; }
 .trViewSeg button[aria-pressed="true"] span { color: #D5D9E0; }
 .trTools .trSeg[aria-label="View"] { display: none; }
+/* Mix stops (2026-12-11): Like A · Shared · Like B */
+.trMix .trStopArr, .stTMix .trStopArr { min-width: 34px; padding: 0 8px; }
+.trStopSeg { display: inline-flex; border: 1px solid #4A505A; border-radius: 8px; overflow: hidden; }
+.trStopSeg button { font: inherit; font-size: 13px; min-height: 40px; padding: 0 10px; border: none; border-radius: 0; background: #22252C; color: #F2F3F5; cursor: pointer; white-space: nowrap; }
+.trStopSeg button + button { border-left: 1px solid #4A505A; }
+.trStopSeg button[aria-pressed="true"] { background: #F2F3F5; color: #14161B; }
+.trStopSeg button[aria-pressed="true"] .ca { color: #2F6FC4; } .trStopSeg button[aria-pressed="true"] .cb { color: #C65A2E; }
+.trShares { font-size: 12px; color: #C9CDD4; white-space: nowrap; }
+.trDTop { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+/* Drawer zoom hint (2026-12-12) */
+.trDZHint { position: absolute; left: calc(11.3% + 128px); bottom: calc(11.5% + 12px); z-index: 2; padding: 3px 8px; border-radius: 6px; background: #1B2230; color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.trDZHint::before { content: ""; position: absolute; left: -5px; top: 50%; margin-top: -5px; border: 5px solid transparent; border-left: 0; border-right-color: #1B2230; }
+.trDZoom .trDZPulse { position: relative; animation: trDZPulse 1.6s ease-out infinite; z-index: 1; }
+@keyframes trDZPulse { 0% { box-shadow: 0 0 0 0 rgba(47,111,196,.7); } 70% { box-shadow: 0 0 0 10px rgba(47,111,196,0); } 100% { box-shadow: 0 0 0 0 rgba(47,111,196,0); } }
+@media (prefers-reduced-motion: reduce) { .trDZoom .trDZPulse { animation: none; outline: 2px solid #2F6FC4; outline-offset: 1px; } }
 </style>
 </head>
 <body>
@@ -3400,6 +3415,9 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain stops (2026-12-11, apply_terrain_stops.py): the mix jumps between three stops (Like A · Shared · Like B); dragging the pin
+  // gives 10% steps. Section 4 starts collapsed while Contours or 3D is on, with new title and subtitle; drawer link to section 4. Drawer chart: a
+  // pulsing + and "Press + once to name every word" on each new chart, gone after the first zoom in.
   // terrain view switch (2026-12-11, apply_terrain_viewswitch.py): Flat | Contours | 3D above section 3's map, replacing the checkbox and
   // the terrain toolbar's own Flat / 3D buttons; the default is one constant (TR_SEC3_DEFAULT).
   // terrain tutorial (2026-12-11, apply_terrain_tutorial.py): Flat / 3D toggle in the tutorial's map and movement steps; 3D is a
@@ -3557,6 +3575,13 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // means, with noise v = sum(v) / m^2: the exporter's group definition. Its shows must all be placed with enough
   // episodes this period. Distances and word charts for such sides are computed here (approximate 90% range).
   TR.side = { c: '', d: '' };
+  // Mix stops (2026-12-11, apply_terrain_stops.py). The words, bars, passages and the drawer chart change only at about 70/30
+  // and 30/70, so the main control jumps between three stops: Like A (pin at 85% A), Shared (50%), Like B (15% A). Dragging the
+  // pin still moves in 10% steps, for the height and the shows closest to an exact point. TR.step = share of B x 10.
+  const TR_STOPS = [1.5, 5, 8.5];
+  const trStopOf = st => st <= 3.5 ? 0 : st >= 6.5 ? 2 : 1;   // same cut-offs as the word lists (f <= 0.35, f >= 0.65)
+  const trStopMove = (st, d) => TR_STOPS[Math.max(0, Math.min(2, trStopOf(st) + d))];
+  const trPct = st => Math.round(100 - st * 10);
   function trSides() {
     const a = [state.a].filter(Boolean), b = [state.b].filter(Boolean);
     if (!trG()) for (const k of ['c', 'd']) { const s = state[k]; if (!s || s === state.a || s === state.b) continue;
@@ -3733,9 +3758,10 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
               <div class="trKeeps" id="trKeeps" title="The flat map keeps this share of the differences between shows; the rest is lost when 100 dimensions are squeezed into two."></div>
               <div class="trNote" id="trMapNote" hidden></div>
               <div class="trMix">
-                <button type="button" data-tr="back" aria-label="Shift the mix toward A">◀ <b class="ca">A</b></button>
-                <span id="trShares"></span>
-                <button type="button" data-tr="fwd" aria-label="Shift the mix toward B"><b class="cb">B</b> ▶</button>
+                <button type="button" data-tr="back" class="trStopArr" aria-label="One stop toward A" title="One stop toward A">◀</button>
+                <span class="trStopSeg" role="group" aria-label="Mix stop"><button type="button" data-tr="stop" data-s="0" title="Words closer to A than to B (pin at 85% A)">Like <b class="ca">A</b></button><button type="button" data-tr="stop" data-s="1" title="Words about equally close to both (pin at 50%)">Shared</button><button type="button" data-tr="stop" data-s="2" title="Words closer to B than to A (pin at 15% A)">Like <b class="cb">B</b></button></span>
+                <button type="button" data-tr="fwd" class="trStopArr" aria-label="One stop toward B" title="One stop toward B">▶</button>
+                <span id="trShares" class="trShares"></span>
                 <button type="button" class="trFull" data-tr="full" title="Which words set A and B apart, with the range and passages (opens beside the map)">Full comparison →</button>
               </div>
               <div class="trRet" id="trRet" hidden></div>
@@ -3743,7 +3769,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
           </div></div>
           <div class="trDist" id="trDist"></div>
           <details class="trHelp"><summary>How to read and move around this map</summary>
-            <p>Drag the white pin along the mix line to change the shares, use ◀ ▶ on the map, or select the map and press ← →. Drag the land to move around; + and −, or Ctrl + scroll over the map, zoom (up to 40 times the whole map). Double-click a spot to bring it to the middle. In 3D, hold Ctrl and drag (or Ctrl + arrow keys, or ⟳) to turn and tilt it; once you have zoomed or moved, it turns around the spot in the middle of the map. “This period” and “All” go back to the fitted views. Click a dot to mix it with A. Point at any dot for its name. Names: Auto writes every name at the fitted views and, once you zoom or move, only names with room around them (more appear as you zoom in); the other choices keep one rule. Point at an edge title for the words behind it.</p>
+            <p>Like A · Shared · Like B on the map (or ◀ ▶) jump between the three stops where the words change. ← → change the period, here as everywhere on the page. Drag the white pin along the mix line for an exact point in 10% steps; between stops only the pin, the height and the closest shows change. Drag the land to move around; + and −, or Ctrl + scroll over the map, zoom (up to 40 times the whole map). Double-click a spot to bring it to the middle. In 3D, hold Ctrl and drag (or Ctrl + arrow keys, or ⟳) to turn and tilt it; once you have zoomed or moved, it turns around the spot in the middle of the map. “This period” and “All” go back to the fitted views. Click a dot to mix it with A. Point at any dot for its name. Names: Auto writes every name at the fitted views and, once you zoom or move, only names with room around them (more appear as you zoom in); the other choices keep one rule. Point at an edge title for the words behind it.</p>
             <p>The map keeps only part of the differences between shows (the share is in the corner), because 100 dimensions are squeezed into two. Check a pair’s distance (under the map, and in section 4) before trusting how close two dots look.</p>
             <p>Dashed, hollow dots are shows with few episodes this period (under ${MIN_EP}): placed roughly, and left out of the height. Shows with under 15 episodes carry their count.</p>
             <p>Sides: when you add a third or fourth show (C, D) in the bar at the top, it is marked on the map. In the Sides row above the map you can put it with A or with B. A side with several shows is drawn as a diamond at their average spot, with its shows ringed, and the mix line runs between the two sides’ averages (each show counts once). Its distance and word chart are worked out on this page with the same definitions as the stored ones; the range is approximate, and no passages are chosen for that exact split, so each show’s typical passages are shown instead. A side needs all its shows placed with enough episodes in the period.</p>
@@ -3889,7 +3915,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       else if (tp) { const [sh, pp] = [tp.dataset.tp.slice(0, tp.dataset.tp.lastIndexOf('|')), +tp.dataset.tp.slice(tp.dataset.tp.lastIndexOf('|') + 1)], m = nodeAt(sh, pp);
         trFloatShow(e, `<b>${esc(short(sh))}</b>, ${esc(fmtP(pp))}<br>${m ? `${m.n} episodes${isThin(m) ? ' (few: rough position)' : ''}` : ''}${TR.view === '3d' ? '<br><span>Where it sat then; not on this period’s land.</span>' : ''}<br><span>Click to go to this period.</span>`); }
       else if (tl) trFloatShow(e, esc(tl.dataset.tl));
-      else if (pn) trFloatShow(e, `<b>${100 - TR.step * 10}% A · ${TR.step * 10}% B</b><br>Drag along the line to change the mix (or ◀ ▶, or ← →).`);
+      else if (pn) trFloatShow(e, `<b>${trPct(TR.step)}% A · ${100 - trPct(TR.step)}% B</b><br>Drag along the line for an exact point (10% steps); Like A · Shared · Like B or ◀ ▶ jump between the three stops.`);
       else if (mx) trFloatShow(e, `<b>Mix line: a blend, not a show</b><br>Each point is a weighted average of the two shows’ averages. The distance under the map is measured in the full space, not along this line.`);
       const t = e.target.closest('[data-show]'); if (t) { TR.hover = t.dataset.show; trTip(); }
       const h = e.target.closest('[data-hist]'); if (h && !TR.histHover && !trBusy(e) && Date.now() - (TR._wheelT || 0) > 400) { TR.histHover = true; document.getElementById('trCanvas').style.opacity = 0.12; } });
@@ -3912,11 +3938,12 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     else if (a === 'fit') { const q = TR._fitAB || []; if (q.length) {   // the two dots themselves (All shows the paths too)
       const xs = q.map(r => r[0]), ys = q.map(r => r[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       TR.zoom = Math.max(1, Math.min(16, TR_W / (x1 - x0 + 110), TR_H / (y1 - y0 + 90))); TR.vx = (x0 + x1) / 2 - 300; TR.vy = (y0 + y1) / 2 - 220; } }
-    else if (a === 'back') TR.step = Math.max(0, TR.step - 1);
-    else if (a === 'fwd') TR.step = Math.min(10, TR.step + 1);
+    else if (a === 'back') TR.step = trStopMove(TR.step, -1);
+    else if (a === 'fwd') TR.step = trStopMove(TR.step, 1);
+    else if (a === 'stop') TR.step = TR_STOPS[+b.dataset.s];
     else if (a === 'full') { TR.drawer = true; TR.dw = null; TR.dpp = 0; TR.dwp = 0; }
     else if (a === 'close') TR.drawer = false;
-    else if (a === 'sec4') { openSec(4, true); return; }
+    else if (a === 'sec4') { TR_S4.touched = true; openSec(4, true); return; }
     else if (a === 'dword') { TR.dw = b.dataset.w; TR.word = b.dataset.w; TR.dpp = 0; if (!TR.paint) { TR.paint = true; trLoadWv(); } }
     else if (a === 'dzin') { trDZoom(1.4); return; }
     else if (a === 'dzout') { trDZoom(1 / 1.4); return; }
@@ -3957,7 +3984,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // Redraw after a drag only if something moved, so a plain click keeps its target (the map is rebuilt on redraw).
   function trUp() { const was = (TR._drag && TR._drag.moved) || TR._pin; TR._drag = null; TR._pin = false; if (was) trUpdate(); }
   function trKey(e) {
-    if (!e.ctrlKey) { const mv = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (mv) { e.preventDefault(); TR.step = Math.max(0, Math.min(10, TR.step + mv)); trUpdate(); } return; }
+    if (!e.ctrlKey) return;   // plain ← → belong to the page (they step the period, as everywhere else); only Ctrl + arrows are the map's
     if (TR.view !== '3d') return;
     const m = { ArrowLeft: { rot: TR.rot - 10 }, ArrowRight: { rot: TR.rot + 10 }, ArrowUp: { sq: Math.max(0.35, TR.sq - 0.05) }, ArrowDown: { sq: Math.min(1, TR.sq + 0.05) } }[e.key];
     if (m) { e.preventDefault(); trTurn(m); trUpdate(true); }
@@ -4205,7 +4232,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       note.textContent = !state.ga || !state.gb ? 'Pick groups A and B in the bar at the top of the page.'
         : `${miss.join(' and ')} ${miss.length > 1 ? 'are' : 'is'} not on the map this period: a group is placed only when all its shows are placed with enough episodes.`; }
     panel.querySelector('.trMix').hidden = !pr.ok; trRetPlace();
-    document.getElementById('trShares').innerHTML = `<b class="ca">${100 - TR.step * 10}%</b> A · <b class="cb">${TR.step * 10}%</b> B`;
+    document.getElementById('trShares').innerHTML = `${trPct(TR.step)}% A · ${100 - trPct(TR.step)}% B`;
+    panel.querySelectorAll('.trStopSeg [data-s]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.s === trStopOf(TR.step)));
     if (fast) return;
     // ── slower parts: words, passages, distance, shading note, profile ──
     { const sh = shareOf(trMk()); document.getElementById('trKeeps').innerHTML = typeof sh === 'number' ? `Map keeps <b>${Math.round(sh * 100)}%</b> of the differences` : ''; }
@@ -4368,7 +4396,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       return d > 0.6 ? `high ground: many ${what} near here on the map` : d > 0.25 ? 'on the slope' : `low ground: few ${what} near here on the map`; })() : '';
     document.getElementById('trSpot').innerHTML = !pr.ok ? (pr.multi ? 'Both sides need all their shows placed this period.' : 'Pick two shows that are both on the map this period.')
       : TR.step === 0 ? `Standing on <b class="ca">${esc(A)}</b>: ${elev}.` : TR.step === 10 ? `Standing on <b class="cb">${esc(Bn)}</b>: ${elev}.`
-      : `${100 - TR.step * 10}% ${esc(A)}, ${TR.step * 10}% ${esc(Bn)}: ${elev}.`;
+      : `${trPct(TR.step)}% ${esc(A)}, ${100 - trPct(TR.step)}% ${esc(Bn)}: ${elev}.`;
     const wEl = document.getElementById('trWords');
     if (words.state === 'loading') wEl.innerHTML = '<p class="small">Loading the words…</p>';
     else if (!words.rows.length) wEl.innerHTML = pr.ok ? (words.err ? `<p class="small">${esc(words.err)}</p>` : f > 0.35 && f < 0.65 ? '<p class="trQuiet">Near the middle no word stands out.</p>' : '<p class="small">No word chart for this pair this period.</p>') : '';
@@ -4378,7 +4406,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const stopHead = { a: [`${esc(A)}’s side`, `closer in meaning to how ${esc(A)} talks about '${esc(TERM)}' than to how ${esc(Bn)} does`, 'Bar: how far each word leans, next to the strongest'],
         mid: ['Shared by both', `about equally close to how ${both} talk about '${esc(TERM)}'`, 'Bar: how close each word is to both, next to the closest'],
         b: [`${esc(Bn)}’s side`, `closer in meaning to how ${esc(Bn)} talks about '${esc(TERM)}' than to how ${esc(A)} does`, 'Bar: how far each word leans, next to the strongest'] }[words.stop];
-      wEl.innerHTML = `<p class="trStop"><b>${stopHead[0]}:</b> words ${stopHead[1]}. <span class="small">${stopHead[2]}.${pr.multi ? ' A side with several shows is their average; its word chart is worked out on this page, the same way as the stored ones.' : ''} This list changes at about 70/30 and 30/70; between those points the mix moves the pin, the height and the passages.</span></p>` +
+      wEl.innerHTML = `<p class="trStop"><b>${stopHead[0]}:</b> words ${stopHead[1]}. <span class="small">${stopHead[2]}.${pr.multi ? ' A side with several shows is their average; its word chart is worked out on this page, the same way as the stored ones.' : ''} This list changes only at about 70/30 and 30/70; between those points only the pin, the height and the closest shows change.</span></p>` +
         '<div class="trWl">' + words.rows.map(r => `<div class="trWr"><button type="button" data-tr="word" data-w="${esc(r.w)}" aria-pressed="${r.w === on}" title="closeness to A ${r.r.ca.toFixed(2)}, to B ${r.r.cb.toFixed(2)}">${esc(r.w)}</button>` +
         `<span class="trBar"><span style="width:${r.pct}%;background:${r.col}"></span></span><span class="small">${r.side}</span></div>`).join('') + '</div>' +
         (words.rows.length >= 4 ? `<button type="button" class="trLink" data-tr="more">${TR.more ? 'Show fewer words' : 'Show more words'}</button>` : '');
@@ -4531,12 +4559,17 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const vx = w.a0 + fx * (w.a1 - w.a0), vy = w.b0 + fy * (w.b1 - w.b0), k = TR.dz / z;
     TR.dcx = vx + (TR.dcx - vx) * k; TR.dcy = vy + (TR.dcy - vy) * k; TR.dz = z;
     const box = document.getElementById('trDWrap'); if (box) box.innerHTML = trDChartSvg();
+    if (z > 1.05) trDHintOff();
   }
+  // Zoom hint (2026-12-12): the chart opens zoomed out so every word fits, which leaves most words unnamed; one step in names
+  // every word in view. A pulsing + and a short note ask for that step each time the chart shows a new pair, sides or period,
+  // and go away at the first zoom in (+ or Ctrl + scroll).
+  function trDHintOff() { TR.dHint = false; document.querySelectorAll('.trDZHint').forEach(x => x.remove()); document.querySelectorAll('.trDZoom .trDZPulse').forEach(x => x.classList.remove('trDZPulse')); }
   // ── the drawer: the full comparison of the same pair, beside the map (H3) ──
   function trDrawer(pr, words) {
     const el = document.getElementById('trDrawer'), p = pr.p, A = state.a, Bn = state.b, labA = pr.labA, labB = pr.labB;
     const e = pr.multi ? trSideDist(pr.muA, pr.vA, pr.muB, pr.vB) : edgeFor(A, Bn, p);
-    let head = `<button type="button" class="trBack" data-tr="close">← Back to this spot</button>` +
+    let head = `<div class="trDTop"><button type="button" class="trBack" data-tr="close">← Back to this spot</button><button type="button" class="trLink" data-tr="sec4">More views in section 4 →</button></div>` +
       `<span class="trKick">FULL COMPARISON · SAME ${pr.multi ? 'SIDES' : 'PAIR'} AS THE MIX LINE</span>` +
       `<h3>What sets <span class="ca2">A · ${esc(labA)}</span> and <span class="cb2">B · ${esc(labB)}</span> apart?</h3>`;
     if (!e) { el.innerHTML = head + `<p class="small">These two shows can’t be compared as a pair this period (too few episodes on one side). Section 4 has each show’s own words.</p>`; return; }
@@ -4561,13 +4594,13 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     // value space: the same range on both axes, from the data; the drawer zoom (TR.dz, centre TR.dcx / TR.dcy) shows part of it
     const vals = rows.flatMap(r => [r.ca, r.cb]), V0 = Math.max(0, Math.floor(Math.min(...vals) * 20) / 20), V1 = Math.min(1, Math.ceil(Math.max(...vals) * 20) / 20 + 0.02);
     const dkey = `${pr.sides.a.join(',')}|${pr.sides.b.join(',')}|${p}`;
-    if (TR._dkey !== dkey) { TR._dkey = dkey; TR.dz = 1; TR.dcx = TR.dcy = (V0 + V1) / 2; }
+    if (TR._dkey !== dkey) { TR._dkey = dkey; TR.dz = 1; TR.dcx = TR.dcy = (V0 + V1) / 2; TR.dHint = true; }
     TR._dctx = { rows, sel, top3, extremes, colOf, lean, V0, V1, A, Bn, labA, labB };
     // drawer spacing (2026-12-11): zoom buttons sit on the chart's bottom-left corner (low closeness to both: never a word
     // there); the Ctrl-scroll hint is their tooltip. The three ringed words get their own row.
     const zt = 'Zoom the word chart. Or hold Ctrl and scroll over the chart; drag to move when zoomed in.';
     const chart = `<div class="trDOuter"><div class="trDWrap" id="trDWrap">${trDChartSvg()}</div>` +
-      `<div class="trDZoom trSeg" role="group" aria-label="Zoom the word chart"><button type="button" data-tr="dzin" aria-label="Zoom in" title="${zt}">+</button><button type="button" data-tr="dzout" aria-label="Zoom out" title="${zt}">−</button><button type="button" data-tr="dzreset" title="Back to the whole chart">Reset</button></div></div>` +
+      `<div class="trDZoom trSeg" role="group" aria-label="Zoom the word chart"><button type="button" data-tr="dzin" aria-label="Zoom in" title="${zt}"${TR.dHint && TR.dz <= 1.05 ? ' class="trDZPulse"' : ''}>+</button><button type="button" data-tr="dzout" aria-label="Zoom out" title="${zt}">−</button><button type="button" data-tr="dzreset" title="Back to the whole chart">Reset</button></div>${TR.dHint && TR.dz <= 1.05 ? '<span class="trDZHint">Press + once to name every word</span>' : ''}</div>` +
       (top3.length ? `<div class="trTop3"><p class="small">Top words at the pin (ringed on the chart):</p><div class="trTop3Row">${top3.map((w, k) => `<button type="button" data-tr="dword" data-w="${esc(w)}" aria-pressed="${w === sel}">${k + 1} · ${esc(w)}</button>`).join('')}</div><p class="small">Pick one to read it and to shade the land by it.</p></div>` : '') +
       `<details class="trHelp"><summary>How to read this chart</summary><p>Each dot is a word, placed by how close it is to how A talks about the term (across) and how B does (up). Words above the diagonal describe B better, below it A; the dashed lines mark 1.5× and 2× closer. Labels show for the most one-sided words, the selected word and the ringed words, which are the top three words where the pin stands (numbered). Point at any dot to see its word; click it to read it in use and to shade the land by it. Zoom with + and −, or hold Ctrl and scroll over the chart; zoomed in, every word in view is labelled where it fits, and you can drag to move around.</p></details>`;
     const PG = 6, pages = Math.ceil(order.length / PG), wp = TR.dwp % pages;
@@ -4651,7 +4684,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const axH = trtAxes(narrow);
     el.innerHTML = `<div class="stMapIn stTWrap" style="height:${S.ph + (narrow ? 0 : 56)}px">` +
       `<div class="stTMap" style="width:${S.pw}px;height:${S.ph}px"><canvas aria-hidden="true"></canvas><svg width="${S.pw}" height="${S.ph}" role="img" aria-label="Terrain map of the shows in 3D; high ground is where many shows talk alike"></svg><div class="stTTags" aria-hidden="true"></div>` +
-      (kind === 'map' ? `<div class="stTMix"><button type="button" data-t="back" aria-label="Shift the mix toward A">◀ <b class="ca">A</b></button><span class="stTShares"></span><button type="button" data-t="fwd" aria-label="Shift the mix toward B"><b class="cb">B</b> ▶</button></div>` : '') +
+      (kind === 'map' ? `<div class="stTMix"><button type="button" data-t="back" class="trStopArr" aria-label="One stop toward A">◀</button><span class="trStopSeg" role="group" aria-label="Mix stop"><button type="button" data-t="stop" data-s="0">Like <b class="ca">A</b></button><button type="button" data-t="stop" data-s="1">Shared</button><button type="button" data-t="stop" data-s="2">Like <b class="cb">B</b></button></span><button type="button" data-t="fwd" class="trStopArr" aria-label="One stop toward B">▶</button><span class="stTShares trShares"></span></div>` : '') +
       `</div>${narrow ? '' : axH}</div>` + (narrow && axH ? `<div class="stAxList">${axH}</div>` : '') +
       (kind === 'map' ? `<div class="stTDist"></div><div class="trPaint stTPaint"></div><div class="stTSpot"><p class="trSpot stTSpotLine"></p><div class="stTWords"></div><p class="trNear small stTNear"></p></div>` : '');
     el.querySelectorAll('.stAx').forEach(b => { const show = ev => axisPop(ev, b.dataset.ax, 'overall');
@@ -4664,7 +4697,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       const st = Math.round(t * 10); if (st !== S.step) { S.step = st; trtDraw(S); } });
     const up = () => { S._pin = false; }; svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
     el.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const a = b.dataset.t;
-      if (a === 'back') S.step = Math.max(0, S.step - 1); else if (a === 'fwd') S.step = Math.min(10, S.step + 1);
+      if (a === 'back') S.step = trStopMove(S.step, -1); else if (a === 'fwd') S.step = trStopMove(S.step, 1); else if (a === 'stop') S.step = TR_STOPS[+b.dataset.s];
       else if (a === 'word') { S.word = b.dataset.w; }
       else if (a === 'paint') { S.paint = !S.paint; if (S.paint) trLoadWv(); }
       trtDraw(S); });
@@ -4744,7 +4777,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       el.querySelector('.stTTags').innerHTML = tags.join('');
       if (S.kind !== 'map') return;
       // under the map: shares, distance, shading row, words at the pin, other shows closest to the point
-      el.querySelector('.stTShares').innerHTML = `<b class="ca">${100 - S.step * 10}%</b> A · <b class="cb">${S.step * 10}%</b> B`;
+      el.querySelector('.stTShares').innerHTML = `${trPct(S.step)}% A · ${100 - trPct(S.step)}% B`;
+      el.querySelectorAll('.trStopSeg [data-s]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.s === trStopOf(S.step)));
       const e = edgeFor(A, Bs, p), dEl = el.querySelector('.stTDist');
       if (e) { const ds = EDGES.filter(x => x.period === p).map(x => x.dist).sort((u, v) => u - v), prev = placedPeriods.filter(q => q < p).slice(-1)[0], ep = prev !== undefined && edgeFor(A, Bs, prev);
         dEl.innerHTML = `<div class="trDistRow"><span class="trDistNum">Vocabulary difference <b>${e.dist.toFixed(2)}</b>${e.lo > 1e-9 ? '' : ' <span class="small">(within ordinary variation)</span>'}</span></div>` +
@@ -4763,14 +4797,14 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         pEl.innerHTML = `<button type="button" data-t="paint">Clear shading</button><span class="trGrad"></span><span class="small">Darker = closer to “<b>${esc(selW)}</b>”. All ${cvs.length} shows with ${MIN_EP}+ episodes are between ${cvs.lo.toFixed(2)} and ${cvs.hi.toFixed(2)} (middle ${cvs.med.toFixed(2)}).${line ? ' ' + line + '.' : ''}</span>`; }
       const As = short(A), Bn = short(Bs), hereH = pr.ok ? trDens(pr.xyA[0] + (pr.xyB[0] - pr.xyA[0]) * f, pr.xyA[1] + (pr.xyB[1] - pr.xyA[1]) * f) : 0;
       const elev = hereH > 0.6 ? 'high ground: many of this period’s shows sit near here on the map' : hereH > 0.25 ? 'on the slope' : 'low ground: few of this period’s shows sit near here on the map';
-      el.querySelector('.stTSpotLine').innerHTML = !pr.ok ? 'Both shows need to be on the map this period.' : S.step === 0 ? `Standing on <b class="ca">${esc(As)}</b>: ${elev}.` : S.step === 10 ? `Standing on <b class="cb">${esc(Bn)}</b>: ${elev}.` : `${100 - S.step * 10}% ${esc(As)}, ${S.step * 10}% ${esc(Bn)}: ${elev}.`;
+      el.querySelector('.stTSpotLine').innerHTML = !pr.ok ? 'Both shows need to be on the map this period.' : S.step === 0 ? `Standing on <b class="ca">${esc(As)}</b>: ${elev}.` : S.step === 10 ? `Standing on <b class="cb">${esc(Bn)}</b>: ${elev}.` : `${trPct(S.step)}% ${esc(As)}, ${100 - trPct(S.step)}% ${esc(Bn)}: ${elev}.`;
       const wEl = el.querySelector('.stTWords');
       if (words.state === 'loading') wEl.innerHTML = '<p class="small">Loading the words…</p>';
       else if (!words.rows.length) wEl.innerHTML = pr.ok ? (f > 0.35 && f < 0.65 ? '<p class="trQuiet">Near the middle no word stands out.</p>' : '<p class="small">No word chart for this pair this period.</p>') : '';
       else { const head = { a: [`${esc(As)}’s side`, `closer in meaning to how ${esc(As)} talks about '${esc(TERM)}' than to how ${esc(Bn)} does`, 'Bar: how far each word leans, next to the strongest'],
           mid: ['Shared by both', `about equally close to how both shows talk about '${esc(TERM)}'`, 'Bar: how close each word is to both, next to the closest'],
           b: [`${esc(Bn)}’s side`, `closer in meaning to how ${esc(Bn)} talks about '${esc(TERM)}' than to how ${esc(As)} does`, 'Bar: how far each word leans, next to the strongest'] }[words.stop];
-        wEl.innerHTML = `<p class="trStop"><b>${head[0]}:</b> words ${head[1]}. <span class="small">${head[2]}. This list changes at about 70/30 and 30/70; between those points the mix moves the pin, the height and the shows nearest to it.</span></p>` +
+        wEl.innerHTML = `<p class="trStop"><b>${head[0]}:</b> words ${head[1]}. <span class="small">${head[2]}. This list changes only at about 70/30 and 30/70; between those points only the pin, the height and the closest shows change.</span></p>` +
           '<div class="trWl">' + words.rows.map(r => `<div class="trWr"><button type="button" data-t="word" data-w="${esc(r.w)}" aria-pressed="${r.w === selW}" title="closeness to A ${r.r.ca.toFixed(2)}, to B ${r.r.cb.toFixed(2)}">${esc(r.w)}</button>` +
           `<span class="trBar"><span style="width:${r.pct}%;background:${r.col}"></span></span><span class="small">${r.side}</span></div>`).join('') + '</div>'; }
       const nEl = el.querySelector('.stTNear'), ca = CELL.get(`${A}|${p}`), cb = CELL.get(`${Bs}|${p}`);
@@ -4825,17 +4859,29 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (TR_S4.t === undefined) { TR_S4.t = t.textContent; TR_S4.w = w.textContent; }
     const k = kind();
     let tt = TR_S4.t, ww = TR_S4.w;
+    // Collapsed when Contours or 3D comes on (its summary line stays), and open again on Flat if it was open there, unless
+    // the reader has opened or closed section 4 themselves while the terrain was on (its header, Open all / Close all, or a
+    // link to it); after that their choice is kept.
+    if (!TR_S4.hooked) { TR_S4.hooked = true; TR_S4.touched = false;
+      const mark = () => { if (TR.on) TR_S4.touched = true; };
+      ['sech4', 'openAll', 'closeAll'].forEach(id => { const x = document.getElementById(id); if (x) x.addEventListener('click', mark); }); }
+    if (TR_S4.lastOn !== TR.on) {
+      if (!TR_S4.touched) {
+        if (TR.on && state.open[4]) { state.open[4] = false; TR_S4.closedByUs = true; }
+        else if (!TR.on && TR_S4.closedByUs) { state.open[4] = true; TR_S4.closedByUs = false; }
+        document.getElementById('secb4').hidden = !state.open[4]; document.getElementById('sech4').setAttribute('aria-expanded', !!state.open[4]); }
+      TR_S4.lastOn = TR.on; }
     if (TR.on) {
       if (k === 'pair') { if (!TR_S4.setPair) { TR_S4.setPair = true; if (!state.view.words.pair || state.view.words.pair === 'pull') state.view.words.pair = TR_S4.autoPair = HAS_REST ? 'rest2' : 'top2'; }
-        tt = 'Beyond the pair: each show against the whole map';
-        ww = 'The terrain’s Full comparison already has the A–B word chart. Here: what sets each show apart from every other show on the map, and each show’s own closest words.'; }
+        tt = 'What else sets them apart?';
+        ww = 'The same comparison as the drawer, plus views the map doesn’t have: each show against the rest, a show’s closest words, and a word over time.'; }
       else if (k === 'tri' || k === 'ties') {
         if (k === 'ties' && !TR_S4.setTies) { TR_S4.setTies = true; if (!state.view.words.ties || state.view.words.ties === 'pull') state.view.words.ties = TR_S4.autoTies = 'pull2'; }
-        tt = 'Each pair of shows, one by one';
-        ww = 'On the terrain you can put C and D on side A or B (Sides, above the map). Here: the word chart for each pair of shows on its own, with the stored ranges and passages.'; }
+        tt = 'What else sets them apart?';
+        ww = 'The same comparison as the drawer, plus views the map doesn’t have: each pair of shows on its own, each show against the rest, a show’s closest words, and a word over time.'; }
       else if (k === 'gpair') { if (!TR_S4.setG) { TR_S4.setG = true; if (!state.view.words.gpair || state.view.words.gpair === 'gpull') state.view.words.gpair = TR_S4.autoG = 'gtop'; }
-        tt = 'Each group’s own closest words';
-        ww = 'The terrain’s groups card already has the words that pull the two groups apart. Here: the words closest to how each group uses the term, and the same pull chart in full.'; }
+        tt = 'What else sets them apart?';
+        ww = 'The same comparison as the groups card beside the map, plus a view the map doesn’t have: each group’s closest words.'; }
       else if (k === 'one') {
         tt = 'What sets this show apart from the rest of the map';
         ww = 'Pick show B too for the terrain’s mix line and Full comparison. Here: one show against every other show on the map, its closest words, and how they change over time.'; }
