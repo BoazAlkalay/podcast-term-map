@@ -1019,7 +1019,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
     <button type="button" class="dsechead" id="sech3" data-sec="3" aria-expanded="true" aria-controls="secb3">
       <span class="dnum">3</span><span class="dtx"><span class="dtitle" id="sect3">Which shows use similar vocabulary during the focused time interval?</span><span class="dwhy">Each dot is a show. Shows that talk about the term in similar ways sit close together.</span><span class="dsum" id="sums3"></span></span><span class="darr" aria-hidden="true"></span></button>
     <div class="dsecbody" id="secb3">
-  <div id="trSwitchRow"><label for="trOn"><input type="checkbox" id="trOn"> Terrain view (experimental)</label><span class="small">Flat is the original map, with one dot per show. Contours and 3D show the same map as land, where height is how many shows sit nearby, plus a mix line between shows A and B. Vocabulary only, never stance. Sections 4 to 6 stay as they are.</span></div>
+  <div id="trSwitchRow"><label for="trOn"><input type="checkbox" id="trOn"> Terrain view (experimental)</label><span class="small">Flat is the original map, with one dot per show. Contours and 3D show the same map as land, where height is how many shows sit nearby, plus a mix line between shows A and B. Vocabulary only, never stance. Section 4 then shows what else sets the shows apart, and sections 5 and 6 stay as they are.</span></div>
   <p id="trGroups" class="small" hidden>The terrain view compares two shows. <button type="button" id="trToShows" class="trLink">Switch to Compare shows</button></p>
   <div id="terrainPanel" hidden></div>
   <div id="mapPanel">
@@ -1066,7 +1066,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
       <b>Similarity map:</b> joint classical MDS of all placed host cells (8+ episodes), one fixed frame for all periods, on noise-corrected squared distances \[ d^2_{ab} = \lVert \mu_a - \mu_b \rVert^2 - v_a - v_b \]
       Axis labels: word-pull between the overall mean ± 2 SD along the regression direction of \(\mu\) on each coordinate.<br>
       <b>Relative to the group</b> (average shift removed): each cell becomes \(\mu_i - m_p\), where \(m_p\) is the equal-weight mean of the \(k\) shows placed in period \(p\) (needs \(k \ge 3\)). Its noise is \[ \operatorname{Var}(\mu_i - m_p) = v_i\left(1 - \tfrac{2}{k}\right) + \frac{1}{k^2}\sum_{j=1}^{k} v_j \] Within-period distances are unchanged.<br>
-      Cells with 3-7 episodes (faded) are placed out of sample (Gower 1968) without refitting the frame. Group diamonds = mean of member coordinates.<br>
+      Cells with 3-7 episodes (dashed, empty dots) are placed out of sample (Gower 1968) without refitting the frame. Group diamonds = mean of member coordinates.<br>
       AI direction interpretations (label_axes.py, methods log M6): a Claude model labels each end from the up-to-25 word-pull words; prompt and model stored with the labels; they interpret directions in the vocabulary space, not the podcasts.<br>
       No edges between shows by design (an edge would read as a relation); trail edges are a show's own path, labelled t−k.
       </span>
@@ -1119,7 +1119,7 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
         An episode counts if it mentions the term 3+ times. In each period a show is:
         <ul class="tiers">
           <li><b>Placed</b> with <span class="minEp">8</span>+ episodes.</li>
-          <li><b>Few episodes (rough)</b> with 3 to 7. It is shown faded and placed without moving the other shows. It's left out of the group average and can't be compared pair by pair.</li>
+          <li><b>Few episodes (rough)</b> with 3 to 7. It is shown as a dashed, empty dot and placed without moving the other shows. It's left out of the group average and can't be compared pair by pair.</li>
           <li><b>Too few</b> with 1 or 2. It is listed here but not placed.</li>
         </ul>
         Ticking <b>Include</b> adds a faded show to the group average, and a note at the top of the page explains what changes.
