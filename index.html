@@ -866,6 +866,27 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .trSeg2 button { font: inherit; font-size: 12px; min-height: 30px; padding: 0 9px; border: none; background: #fff; color: var(--text); cursor: pointer; }
 .trSeg2 button + button { border-left: 1px solid #B9BDB5; }
 .trSeg2 button[aria-pressed="true"] { background: #1B2230; color: #fff; }
+/* Tutorial Flat / 3D (2026-12-11): toggle above the tutorial map; the 3D copy of the terrain */
+.stViewBar { display: inline-flex; border: 1px solid #B9BDB5; border-radius: 10px; overflow: hidden; margin: 0 0 8px; }
+.stViewBar button { font: inherit; display: flex; flex-direction: column; align-items: center; line-height: 1.1; min-height: 44px; padding: 4px 16px; border: none; background: #fff; color: var(--text); cursor: pointer; }
+.stViewBar button + button { border-left: 1px solid #B9BDB5; }
+.stViewBar button span { font-size: 12px; color: var(--text-2); }
+.stViewBar button[aria-pressed="true"] { background: #1B2230; color: #fff; }
+.stViewBar button[aria-pressed="true"] span { color: #D5D9E0; }
+.stTWrap { position: relative; display: flex; align-items: center; justify-content: center; }
+.stTMap { position: relative; overflow: hidden; border-radius: 6px; background: #14161B; }
+.stTMap canvas, .stTMap svg { position: absolute; left: 0; top: 0; }
+.stTMap svg { touch-action: none; }
+.stTTags span { position: absolute; white-space: nowrap; pointer-events: none; line-height: 16px; }
+.stTMix { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 10px; background: rgba(20,22,27,.88); border: 1px solid #3A3F47; color: #E6E8EB; font-size: 13px; }
+.stTMix button { font: inherit; font-size: 14px; min-height: 40px; min-width: 44px; padding: 0 10px; border: 1px solid #4A505A; border-radius: 8px; background: #22252C; color: #F2F3F5; cursor: pointer; }
+.stTMix .ca, .stTWrap .ca { color: #7FB3F2; } .stTMix .cb, .stTWrap .cb { color: #F29A72; }
+.stTShares { min-width: 92px; text-align: center; }
+.stTBox .trDistRow, .stTBox .stTPaint, .stTBox .stTSpot { margin-top: 12px; }
+.stTBox .trSpot { font-size: 15px; margin: 0 0 6px; }
+.st3dOnly { display: none; }
+.stIs3d .st3dOnly { display: revert; }
+.stIs3d .stFlatOnly { display: none; }
 </style>
 </head>
 <body>
@@ -3364,6 +3385,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain tutorial (2026-12-11, apply_terrain_tutorial.py): Flat / 3D toggle in the tutorial's map and movement steps; 3D is a
+  // separate copy of the terrain for STORY / STORY_P (own settings key), sharing the drawing functions.
   // terrain sides (2026-12-11, apply_terrain_sides.py): C and D can join side A or B; multi-show sides are averages, with distance
   // and word chart computed in the page (approximate range), diamonds, average trails, ringed members.
   // terrain C/D and section 4 (2026-12-11, apply_terrain_cd.py): shows C and D marked and named on the land (no mix); section 4's
@@ -3914,8 +3937,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   }
 
   // ── the land (canvas) ─────────────────────────────────────────────────
-  function trLand(P, V, shadeAt) {
-    const cv = document.getElementById('trCanvas'), dpr = window.devicePixelRatio || 1;
+  function trLand(P, V, shadeAt, cvIn) {   // cvIn: another canvas (the tutorial's copy); default the section 3 terrain's
+    const cv = cvIn || document.getElementById('trCanvas'), dpr = window.devicePixelRatio || 1;
     if (cv.width !== TR_PW * dpr) { cv.width = TR_PW * dpr; cv.height = TR_PH * dpr; cv.style.width = TR_PW + 'px'; cv.style.height = TR_PH + 'px'; }
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#14161B'; g.fillRect(0, 0, TR_PW, TR_PH);
@@ -4561,6 +4584,208 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
       `<circle cx="4" cy="60" r="4" fill="${css('--a')}"/><circle cx="622" cy="60" r="4" fill="${css('--b')}"/></svg>` +
       `<p class="small">The height along the mix line: high ground means many shows talk this way, dips mean you are crossing ground few shows stand on.</p>`;
   }
+  // ── Tutorial copy of the terrain (2026-12-11, apply_terrain_tutorial.py) ──
+  // The tutorial's map step (#stMap1) and movement step (#stMap2) get a Flat / 3D toggle. Flat = the tutorial's own map,
+  // unchanged. 3D = a separate copy of the terrain for the tutorial's fixed pair and period (STORY, STORY_P): the map
+  // step has the mix bar with the pin, the words at the pin (3 stops), "Shade the land by …", the distance and the other
+  // shows closest to the point; the movement step has the two trails. No drawer, passages, toolbar menus or Height menu;
+  // height = shows nearby. Its own settings key (localStorage tutorialMapView), so section 3's terrain is untouched.
+  // It reuses the section 3 module's drawing functions by lending them its own settings for one synchronous call.
+  const TRT = { view: (() => { try { return localStorage.getItem('tutorialMapView') === '3d' ? '3d' : 'flat'; } catch (e) { return 'flat'; } })(), inst: {} };
+  function trtSwap(S, fn) {
+    const keys = ['view', 'sq', 'rot', 'zoom', 'vx', 'vy', 'more', 'hw'], keep = {};
+    keys.forEach(k => { keep[k] = TR[k]; TR[k] = S[k]; });
+    const kv = { pw: TR_PW, ph: TR_PH, pts: trPts, ptsP: trPtsP, mx: TR_MAX, side: TR.side, mm: state.mapMode, a: state.a, b: state.b, c: state.c, d: state.d };
+    TR_PW = S.pw; TR_PH = S.ph; TR.side = { c: '', d: '' };
+    state.mapMode = 'overall'; state.a = STORY.a; state.b = STORY.b; state.c = state.d = '';
+    trPts = trSolidAt(S.p); trPtsP = ''; TR_MAX = trMax();
+    try { return fn(); }
+    finally {
+      keys.forEach(k => { S[k] = TR[k]; TR[k] = keep[k]; });
+      TR_PW = kv.pw; TR_PH = kv.ph; trPts = kv.pts; trPtsP = kv.ptsP; TR_MAX = kv.mx; TR.side = kv.side;
+      state.mapMode = kv.mm; state.a = kv.a; state.b = kv.b; state.c = kv.c; state.d = kv.d;
+    }
+  }
+  function trtAxes(narrow) {   // the four AI edge labels, as in the tutorial's own map
+    const ai = AX_AI && AX_AI.maps && AX_AI.maps.overall, lab = MAP_AXES.overall;
+    const end = (kk, side, arrow) => {
+      const words = lab && lab[kk] && lab[kk][side] ? lab[kk][side].slice(0, 3).map(esc).join(', ') : '';
+      const L = axAiOk(ai, kk) && ai[kk][side] && ai[kk][side].label;
+      return L ? `${arrow}<b>${esc(L)}</b> <span class="aibadge">AI${ai[kk][side].weak ? ' · weak' : ''}</span><span class="axw">${words}</span>` : words ? `${arrow}<span class="axw">${words}</span>` : '';
+    };
+    const ax = [[end(0, 'neg', '← '), 'left:6px;top:50%;transform:translateY(-50%)', 'axL'], [end(0, 'pos', '→ '), 'right:6px;top:50%;transform:translateY(-50%);text-align:right', 'axR'],
+      [end(1, 'pos', '↑ '), 'top:6px;left:50%;transform:translateX(-50%);text-align:center', 'axT'], [end(1, 'neg', '↓ '), 'bottom:6px;left:50%;transform:translateX(-50%);text-align:center', 'axB']];
+    return ax.filter(a => a[0]).map(a => `<button type="button" class="stAx" data-ax="${a[2]}"${narrow ? '' : ` style="${a[1]}"`}>${a[0]}</button>`).join('');
+  }
+  function trtNew(el, kind) {
+    const S = { kind, p: STORY_P, view: '3d', sq: 0.85, rot: -5, zoom: 1, vx: 0, vy: 0, more: false, hw: 'shows', step: 5, word: null, paint: false, needFit: true, pw: 560, ph: 410, el };
+    const W = el.clientWidth || 720, narrow = W < 640;
+    S.pw = Math.round(Math.min(W, 760)); S.ph = Math.round(S.pw * 410 / 560); S.narrow = narrow;
+    const axH = trtAxes(narrow);
+    el.innerHTML = `<div class="stMapIn stTWrap" style="height:${S.ph + (narrow ? 0 : 56)}px">` +
+      `<div class="stTMap" style="width:${S.pw}px;height:${S.ph}px"><canvas aria-hidden="true"></canvas><svg width="${S.pw}" height="${S.ph}" role="img" aria-label="Terrain map of the shows in 3D; high ground is where many shows talk alike"></svg><div class="stTTags" aria-hidden="true"></div>` +
+      (kind === 'map' ? `<div class="stTMix"><button type="button" data-t="back" aria-label="Shift the mix toward A">◀ <b class="ca">A</b></button><span class="stTShares"></span><button type="button" data-t="fwd" aria-label="Shift the mix toward B"><b class="cb">B</b> ▶</button></div>` : '') +
+      `</div>${narrow ? '' : axH}</div>` + (narrow && axH ? `<div class="stAxList">${axH}</div>` : '') +
+      (kind === 'map' ? `<div class="stTDist"></div><div class="trPaint stTPaint"></div><div class="stTSpot"><p class="trSpot stTSpotLine"></p><div class="stTWords"></div><p class="trNear small stTNear"></p></div>` : '');
+    el.querySelectorAll('.stAx').forEach(b => { const show = ev => axisPop(ev, b.dataset.ax, 'overall');
+      b.addEventListener('mouseenter', show); b.addEventListener('click', show); });
+    const svg = el.querySelector('svg');
+    svg.addEventListener('pointerdown', e => { if (!e.target.closest('[data-mpin]')) return; S._pin = true; try { svg.setPointerCapture(e.pointerId); } catch (err) {} });
+    svg.addEventListener('pointermove', e => { if (!S._pin || !S._seg) return;
+      const r = svg.getBoundingClientRect(), V = S._V, x = V.X0 + (e.clientX - r.left) / r.width * V.w, y = V.Y0 + (e.clientY - r.top) / r.height * V.h;
+      const g = S._seg, dx = g[2] - g[0], dy = g[3] - g[1], t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / ((dx * dx + dy * dy) || 1)));
+      const st = Math.round(t * 10); if (st !== S.step) { S.step = st; trtDraw(S); } });
+    const up = () => { S._pin = false; }; svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    el.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const a = b.dataset.t;
+      if (a === 'back') S.step = Math.max(0, S.step - 1); else if (a === 'fwd') S.step = Math.min(10, S.step + 1);
+      else if (a === 'word') { S.word = b.dataset.w; }
+      else if (a === 'paint') { S.paint = !S.paint; if (S.paint) trLoadWv(); }
+      trtDraw(S); });
+    return S;
+  }
+  function trtDraw(S) {
+    const el = S.el, p = S.p, A = STORY.a, Bs = STORY.b, nA = nodeAt(A, p), nB = nodeAt(Bs, p);
+    if (!el.isConnected) return;
+    const pr = { p, A: nA, B: nB, ok: !!(nA && nB && trOnMap(nA) && trOnMap(nB)), multi: false, sides: { a: [A], b: [Bs] } };
+    const f = S.step / 10;
+    trtSwap(S, () => {
+      const P = trProj();
+      pr.xyA = pr.ok ? trXY(nA) : null; pr.xyB = pr.ok ? trXY(nB) : null;
+      const here = NODES.filter(n => n.period === p && trOnMap(n));
+      const back = 4, trailOf = s => NODES.filter(n => n.show === s && n.period < p && n.period >= p - back && trOnMap(n)).sort((u, v) => u.period - v.period);
+      const tA = S.kind === 'move' ? trailOf(A) : [], tB = S.kind === 'move' ? trailOf(Bs) : [];
+      if (S.needFit) { S.needFit = false;
+        const q = [...here, ...tA, ...tB].map(n => P.P2(...trXY(n)));
+        if (q.length) { const xs = q.map(r => r[0]), ys = q.map(r => r[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+          TR.zoom = Math.max(1, Math.min(4, TR_W / (x1 - x0 + 120), TR_H / (y1 - y0 + 110))); TR.vx = (x0 + x1) / 2 - 300; TR.vy = (y0 + y1) / 2 - 220; } }
+      const V = trView(); S._V = V;
+      const words = S.kind === 'map' ? trWords(pr, f) : { rows: [], state: 'none' };
+      if (words.state === 'loading') loadCloud(p).then(() => trtDraw(S));
+      const selW = S.word && words.rows.some(r => r.w === S.word) ? S.word : (words.rows[0] && words.rows[0].w) || S.word || null;
+      let shadeAt = null, cvs = null;
+      if (S.kind === 'map' && S.paint && selW && TR_WV) {
+        cvs = here.filter(n => !isThin(n)).map(n => ({ n, v: trClose(n.show, p, selW) })).filter(o => o.v !== null);
+        if (cvs.length > 1) {
+          const lo = Math.min(...cvs.map(o => o.v)), hi = Math.max(...cvs.map(o => o.v)), span = Math.max(hi - lo, 0.25), pts = cvs.map(o => [...trXY(o.n), (o.v - lo) / span]);
+          shadeAt = (x, y) => { let s2 = 0, w = 0; for (const q of pts) { const k = Math.exp(-((x - q[0]) ** 2 + (y - q[1]) ** 2) / (2 * TR_BW * TR_BW)); s2 += k * q[2]; w += k; } return w > 1e-6 ? s2 / w : 0; };
+          cvs.lo = lo; cvs.hi = hi; cvs.span = span; const sv = cvs.map(o => o.v).sort((u, v) => u - v); cvs.med = sv[Math.floor(sv.length / 2)];
+        } else cvs = null;
+      }
+      trLand(P, V, shadeAt, el.querySelector('canvas'));
+      // overlay: trails (movement step), dots, mix line and pin (map step)
+      const iz = 1 / (TR.zoom * TR_PW / 560), out = [], cvOf = new Map(cvs ? cvs.map(o => [o.n.show, o.v]) : []);
+      const shadeCol = t => `rgb(${Math.round(200 - 15 * t)},${Math.round(200 - 60 * t)},${Math.round(215 - 60 * t)})`;
+      for (const [t, n, c3] of [[tA, nA, '#7FB3F2'], [tB, nB, '#F29A72']]) {
+        if (!t.length || !n || !trOnMap(n)) continue;
+        const h0 = trDens(...trXY(n)) * P.K, pts = [n, ...t.slice().reverse()].map(m => { const [x, y] = trXY(m); return P.proj(x, y, h0); });
+        out.push(`<polyline points="${pts.map(r => trF(r[0]) + ',' + trF(r[1])).join(' ')}" fill="none" stroke="${c3}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`);
+        t.slice().reverse().forEach((m, i) => { const r = pts[i + 1], op = (0.9 - 0.6 * (t.length > 1 ? i / (t.length - 1) : 0)).toFixed(2);
+          out.push(isThin(m) ? `<circle cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(4 * iz).toFixed(2)}" fill="#14161B" stroke="${c3}" stroke-width="1.5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke" opacity="${op}"><title>${esc(short(m.show))}, ${esc(fmtP(m.period))}</title></circle>`
+            : `<circle cx="${trF(r[0])}" cy="${trF(r[1])}" r="${(3.6 * iz).toFixed(2)}" fill="${c3}" opacity="${op}"><title>${esc(short(m.show))}, ${esc(fmtP(m.period))}</title></circle>`); });
+        for (let k = 0; k < pts.length - 1; k++) { const nw = pts[k], od = pts[k + 1], dx = nw[0] - od[0], dy = nw[1] - od[1], L = Math.hypot(dx, dy);
+          if (L < 14 * iz) continue;
+          const ux = dx / L, uy = dy / L, cx = od[0] + dx * 0.6, cy = od[1] + dy * 0.6, a = 7 * iz, w = 4.6 * iz;
+          out.push(`<polygon points="${trF(cx + ux * a)},${trF(cy + uy * a)} ${trF(cx - ux * a * 0.6 - uy * w)},${trF(cy - uy * a * 0.6 + ux * w)} ${trF(cx - ux * a * 0.6 + uy * w)},${trF(cy - uy * a * 0.6 - ux * w)}" fill="${c3}" pointer-events="none"/>`); }
+      }
+      for (const n of here.slice().sort((u, v) => ((u.show === A || u.show === Bs) - (v.show === A || v.show === Bs)))) {
+        const q = P.P2(...trXY(n)), isA = n.show === A, isB = n.show === Bs, thin = isThin(n), cvv = cvOf.get(n.show);
+        const fill = isA ? css('--a') : isB ? css('--b') : thin ? '#14161B' : cvv !== undefined ? shadeCol((cvv - cvs.lo) / cvs.span) : '#C9CDD4';
+        out.push(`<circle cx="${trF(q[0])}" cy="${trF(q[1])}" r="${((isA || isB ? 7 : 4.5) * iz).toFixed(2)}" fill="${fill}" stroke="${thin && !isA && !isB ? '#C9CDD4' : '#14161B'}" stroke-width="1.5" vector-effect="non-scaling-stroke"${thin && !isA && !isB ? ' stroke-dasharray="2 2"' : ''}><title>${esc(n.show)} (${n.n} episodes)</title></circle>`);
+      }
+      S._seg = null;
+      if (S.kind === 'map' && pr.ok) {
+        const xa = pr.xyA, xb = pr.xyB, pin = [xa[0] + (xb[0] - xa[0]) * f, xa[1] + (xb[1] - xa[1]) * f];
+        const hA = trDens(...xa) * P.K, hB = trDens(...xb) * P.K, a3 = P.proj(xa[0], xa[1], hA), b3 = P.proj(xb[0], xb[1], hB), p3 = P.proj(pin[0], pin[1], hA + (hB - hA) * f), s3 = P.P2(pin[0], pin[1]);
+        S._seg = [a3[0], a3[1], b3[0], b3[1]];
+        const tr = Array.from({ length: 21 }, (_, i) => { const g = i / 20, r = P.P2(xa[0] + (xb[0] - xa[0]) * g, xa[1] + (xb[1] - xa[1]) * g); return trF(r[0]) + ',' + trF(r[1]); }).join(' ');
+        out.push(`<polyline points="${tr}" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round"/>`,
+          `<line x1="${trF(a3[0])}" y1="${trF(a3[1])}" x2="${trF(b3[0])}" y2="${trF(b3[1])}" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="${(5 * iz).toFixed(2)} ${(8 * iz).toFixed(2)}" pointer-events="none"/>`,
+          `<line x1="${trF(p3[0])}" y1="${trF(p3[1])}" x2="${trF(s3[0])}" y2="${trF(s3[1])}" stroke="#fff" stroke-opacity="0.4" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`,
+          `<circle data-mpin="1" cx="${trF(p3[0])}" cy="${trF(p3[1])}" r="${(13 * iz).toFixed(2)}" fill="rgba(0,0,0,0.01)" stroke="#fff" stroke-width="2.5" vector-effect="non-scaling-stroke" style="cursor:grab"><title>Drag along the line to change the mix</title></circle>`,
+          `<circle cx="${trF(p3[0])}" cy="${trF(p3[1])}" r="${(4 * iz).toFixed(2)}" fill="#fff" pointer-events="none"/>`);
+      }
+      const svg = el.querySelector('svg');
+      svg.setAttribute('viewBox', `${V.X0.toFixed(1)} ${V.Y0.toFixed(1)} ${V.w.toFixed(1)} ${V.h.toFixed(1)}`); svg.innerHTML = out.join('');
+      // names: A and B always, then the shows with the most episodes, where there is room
+      const halo = 'text-shadow:0 0 3px #14161B,0 0 3px #14161B,0 0 2px #14161B', placed = [], tags = [];
+      here.slice().sort((u, v) => ((v.show === A || v.show === Bs) - (u.show === A || u.show === Bs)) || (v.n - u.n)).slice(0, 14).forEach(n => {
+        const key = n.show === A || n.show === Bs, q = P.P2(...trXY(n)), [sx, sy] = V.scr(q[0], q[1]);
+        const nm = short(n.show), fs = key ? 13 : 11, wd = nm.length * fs * 0.56, hit = b => placed.some(o => b[0] - 6 < o[2] && b[2] + 6 > o[0] && b[1] - 2 < o[3] && b[3] + 2 > o[1]);
+        let bx = [sx + 9, sy - 8, sx + 9 + wd, sy + 8]; if (hit(bx) || bx[2] > TR_PW - 4) bx = [sx - 9 - wd, sy - 8, sx - 9, sy + 8];
+        if (!key && (hit(bx) || bx[0] < 2 || bx[2] > TR_PW - 2)) return;
+        placed.push(bx); tags.push(`<span style="${halo};left:${bx[0].toFixed(0)}px;top:${bx[1].toFixed(0)}px;font-size:${fs}px;font-weight:${key ? 700 : 500};color:${n.show === A ? '#8DBBFF' : n.show === Bs ? '#FFAE85' : '#E6E8EB'}">${esc(nm)}</span>`); });
+      el.querySelector('.stTTags').innerHTML = tags.join('');
+      if (S.kind !== 'map') return;
+      // under the map: shares, distance, shading row, words at the pin, other shows closest to the point
+      el.querySelector('.stTShares').innerHTML = `<b class="ca">${100 - S.step * 10}%</b> A · <b class="cb">${S.step * 10}%</b> B`;
+      const e = edgeFor(A, Bs, p), dEl = el.querySelector('.stTDist');
+      if (e) { const ds = EDGES.filter(x => x.period === p).map(x => x.dist).sort((u, v) => u - v), prev = placedPeriods.filter(q => q < p).slice(-1)[0], ep = prev !== undefined && edgeFor(A, Bs, prev);
+        dEl.innerHTML = `<div class="trDistRow"><span class="trDistNum">Vocabulary difference <b>${e.dist.toFixed(2)}</b>${e.lo > 1e-9 ? '' : ' <span class="small">(within ordinary variation)</span>'}</span></div>` +
+          rangeBar({ n: e.dist, lo: e.lo, hi: e.hi, typ: ds.length ? ds[Math.floor(ds.length / 2)] : null, prev: ep ? ep.dist : null }) +
+          `<p class="small">Measured in the full space, not on the flat map. A short mix line can still be a large difference.</p>`; }
+      else dEl.innerHTML = '';
+      const pEl = el.querySelector('.stTPaint');
+      if (!selW) pEl.innerHTML = '';
+      else if (!S.paint) pEl.innerHTML = `<button type="button" data-t="paint">Shade the land by “${esc(selW)}”</button><span class="small">or click any word at this spot</span>`;
+      else if (trWvErr) pEl.innerHTML = `<button type="button" data-t="paint">Clear shading</button><span class="small">${esc(trWvErr)}</span>`;
+      else if (!TR_WV) { pEl.innerHTML = `<button type="button" data-t="paint">Clear shading</button><span class="small">Loading the word vectors…</span>`; trLoadWv() && trLoadWv().then(() => trtDraw(S)); }
+      else if (!TR_WV.idx.has(selW)) pEl.innerHTML = `<button type="button" data-t="paint">Clear shading</button><span class="small">“${esc(selW)}” has no stored word vector, so the land can’t be shaded by it.</span>`;
+      else if (!cvs) pEl.innerHTML = `<button type="button" data-t="paint">Clear shading</button><span class="small">Too few shows with stored averages this period.</span>`;
+      else { const th = s2 => { const t = trThird(cvs, s2); return t === 'top third' ? 'among the closest third of shows to this word' : t === 'bottom third' ? 'among the farthest third' : t ? 'in the middle third of shows' : null; };
+        const ta = th(A), tb = th(Bs), line = [ta && `${esc(short(A))} is ${ta}`, tb && `${esc(short(Bs))} is ${tb}`].filter(Boolean).join(', and ');
+        pEl.innerHTML = `<button type="button" data-t="paint">Clear shading</button><span class="trGrad"></span><span class="small">Darker = closer to “<b>${esc(selW)}</b>”. All ${cvs.length} shows with ${MIN_EP}+ episodes are between ${cvs.lo.toFixed(2)} and ${cvs.hi.toFixed(2)} (middle ${cvs.med.toFixed(2)}).${line ? ' ' + line + '.' : ''}</span>`; }
+      const As = short(A), Bn = short(Bs), hereH = pr.ok ? trDens(pr.xyA[0] + (pr.xyB[0] - pr.xyA[0]) * f, pr.xyA[1] + (pr.xyB[1] - pr.xyA[1]) * f) : 0;
+      const elev = hereH > 0.6 ? 'high ground: many of this period’s shows sit near here on the map' : hereH > 0.25 ? 'on the slope' : 'low ground: few of this period’s shows sit near here on the map';
+      el.querySelector('.stTSpotLine').innerHTML = !pr.ok ? 'Both shows need to be on the map this period.' : S.step === 0 ? `Standing on <b class="ca">${esc(As)}</b>: ${elev}.` : S.step === 10 ? `Standing on <b class="cb">${esc(Bn)}</b>: ${elev}.` : `${100 - S.step * 10}% ${esc(As)}, ${S.step * 10}% ${esc(Bn)}: ${elev}.`;
+      const wEl = el.querySelector('.stTWords');
+      if (words.state === 'loading') wEl.innerHTML = '<p class="small">Loading the words…</p>';
+      else if (!words.rows.length) wEl.innerHTML = pr.ok ? (f > 0.35 && f < 0.65 ? '<p class="trQuiet">Near the middle no word stands out.</p>' : '<p class="small">No word chart for this pair this period.</p>') : '';
+      else { const head = { a: [`${esc(As)}’s side`, `closer in meaning to how ${esc(As)} talks about '${esc(TERM)}' than to how ${esc(Bn)} does`, 'Bar: how far each word leans, next to the strongest'],
+          mid: ['Shared by both', `about equally close to how both shows talk about '${esc(TERM)}'`, 'Bar: how close each word is to both, next to the closest'],
+          b: [`${esc(Bn)}’s side`, `closer in meaning to how ${esc(Bn)} talks about '${esc(TERM)}' than to how ${esc(As)} does`, 'Bar: how far each word leans, next to the strongest'] }[words.stop];
+        wEl.innerHTML = `<p class="trStop"><b>${head[0]}:</b> words ${head[1]}. <span class="small">${head[2]}. This list changes at about 70/30 and 30/70; between those points the mix moves the pin, the height and the shows nearest to it.</span></p>` +
+          '<div class="trWl">' + words.rows.map(r => `<div class="trWr"><button type="button" data-t="word" data-w="${esc(r.w)}" aria-pressed="${r.w === selW}" title="closeness to A ${r.r.ca.toFixed(2)}, to B ${r.r.cb.toFixed(2)}">${esc(r.w)}</button>` +
+          `<span class="trBar"><span style="width:${r.pct}%;background:${r.col}"></span></span><span class="small">${r.side}</span></div>`).join('') + '</div>'; }
+      const nEl = el.querySelector('.stTNear'), ca = CELL.get(`${A}|${p}`), cb = CELL.get(`${Bs}|${p}`);
+      if (pr.ok && ca && cb) { const m = ca.mu.map((x, j) => (1 - f) * x + f * cb.mu[j]);
+        const near = NODES.filter(n => n.period === p && !isThin(n) && n.show !== A && n.show !== Bs)
+          .map(n => { const c = CELL.get(`${n.show}|${p}`); return c ? [n.show, c.mu.reduce((t, x, j) => t + (x - m[j]) ** 2, 0) - c.v] : null; })
+          .filter(Boolean).sort((u, v) => u[1] - v[1]).slice(0, 3);
+        nEl.innerHTML = near.length ? `Other shows closest to this point (full space, noise taken off): ${near.map(x => esc(short(x[0]))).join(', ')}` : ''; }
+      else nEl.textContent = '';
+    });
+  }
+  // Mount: whenever the tutorial draws its map step or movement step, add the Flat / 3D toggle and (in 3D) the copy.
+  function trtMount() {
+    for (const [id, kind] of [['stMap1', 'map'], ['stMap2', 'move']]) {
+      const m = document.getElementById(id); if (!m) continue;
+      const box = m.closest('.stBox'); if (!box || box.dataset.trt) continue;
+      box.dataset.trt = '1';
+      const bar = document.createElement('div'); bar.className = 'stViewBar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Map view');
+      bar.innerHTML = `<button type="button" data-v="flat"><b>Flat</b><span>from above</span></button><button type="button" data-v="3d"><b>3D</b><span>height = crowding</span></button>`;
+      const wrap = document.createElement('div'); wrap.className = 'stBox stTBox'; wrap.hidden = true;
+      box.before(bar); box.after(wrap);
+      const set = v => { TRT.view = v; try { localStorage.setItem('tutorialMapView', v); } catch (err) {} trtShow(); };
+      bar.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) set(b.dataset.v); });
+      TRT.inst[id] = { box, bar, wrap, kind, S: null };
+    }
+    trtShow();
+  }
+  function trtShow() {
+    for (const id of Object.keys(TRT.inst)) {
+      const I = TRT.inst[id]; if (!I.box.isConnected) { delete TRT.inst[id]; continue; }
+      const is3 = TRT.view === '3d' && STORY_P >= 0;
+      I.bar.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === TRT.view));
+      I.box.hidden = is3; I.wrap.hidden = !is3;
+      const step = I.box.closest('.stStep'); if (step) step.classList.toggle('stIs3d', is3);   // text marked st3dOnly / stFlatOnly follows
+      if (is3) { if (!I.S || !I.wrap.firstChild) I.S = trtNew(I.wrap, I.kind); trtDraw(I.S); }
+    }
+  }
+  { const sb = document.getElementById('stBody');
+    if (sb) { new MutationObserver(() => trtMount()).observe(sb, { childList: true }); trtMount(); }
+    let rt2 = null; window.addEventListener('resize', () => { clearTimeout(rt2); rt2 = setTimeout(() => {
+      for (const I of Object.values(TRT.inst)) if (I.S && I.wrap.isConnected && !I.wrap.hidden) { I.S = trtNew(I.wrap, I.kind); trtDraw(I.S); } }, 200); }); }
+
   // Entry point from render(): show or hide the panel, then draw it.
   // Compare shows / groups while the terrain view is on (2026-12-11, apply_terrain_modeswitch.py): section 3's own buttons
   // sit in #mapPanel, which the terrain view hides, so the same switch is added to the terrain switch row.
