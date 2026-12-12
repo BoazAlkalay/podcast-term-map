@@ -4977,7 +4977,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   document.getElementById('stSkip').addEventListener('click', e => { e.preventDefault(); toExplore(); });
   document.getElementById('stExplore').addEventListener('click', e => { e.preventDefault(); toExplore(); });
 
-  const STEPS = ['Term', 'One show', 'Two shows', 'The map', 'Movement', 'Over time', 'Questions'];
+  const STEPS = ['Term', 'Comparing show vocabularies', 'The map', 'Movement', 'Over time', 'Questions'];
   const tech = (title, html) => `<details class="stTech lv-tech"><summary>${title}</summary>${html}</details>`;
   const more = (q, html) => `<details class="stMore"><summary>${q}</summary>${html}</details>`;
   const viewLink = (path, extra) => `?view=explore&b=${encodeURIComponent(path)}${extra ? '&' + extra : ''}`;
@@ -5143,27 +5143,21 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         ${tech('How the program matches words', 'Terms are single lemmatized words, so phrases and spelling variants are handled only through a corrections list. An episode counts for a show when it uses the term 3+ times; a show is placed in a period when it has 8+ such episodes (3 to 7 gives a dashed, empty dot).')}</div>`;
       document.getElementById('stSkip2').addEventListener('click', e => { e.preventDefault(); toExplore(); });
     } else if (stStep === 1) {
-      body.innerHTML = `<div class="stStep"><h2>What sets ${esc(A)} apart on “${T}”?</h2>
-        <p class="lead">If you’ve listened to these shows, you probably already have a sense of how each host talks about ${T === 'democrat' ? 'Democrats' : `“${T}”`}. I’m trying to measure that. The catch is that a show’s spot on the map is really a long list of numbers, and nobody can read those directly. What I can do is show which words best fit the difference.</p>
-        <p class="lead">Let’s start with one show. The chart compares how ${esc(A)} talks about “${T}” with the average of the other ${who_}shows on the map (${esc(fmtP(P))}). <strong>The words closer to ${esc(A)} are the ones that best describe what’s different about the show.</strong></p>
-        ${sc ? `<p class="lead">Think of the chart as a map of the ground between the two sides. Each dot is a word. Across is how close it is in meaning to ${esc(A)}’s language around “${T}”, and up is how close it is to the other shows’. Words on the diagonal line are about as close to both, and the further below the line a word sits, the more it leans toward ${esc(A)}.</p>` : ''}
-        ${more('How can a word describe language that never uses it?', `<p>Say someone keeps calling the weather “freezing”, “icy”, “snowy” and “frosty”. <strong>Winter</strong> is a pretty good summary of what they’re saying, even though they never actually said it.</p><p>The words on these charts work the same way. They’re the dictionary words that best fit how a show talks around the term, whether the show says them or not. Their meanings come from how all of the shows use them. Think of them as a summary rather than a count, and use the passages to see what was actually said.</p>`)}
-        <div class="stBox"><div id="stRest"></div></div>
-        <p class="note">${sc ? `Words near the line are language ${esc(A)} shares with the other shows. Words above it lean toward the other shows.` : 'The other side is mostly the shared, more generic language of the other shows.'}</p>
-        ${tech('Show vs the rest', 'Word-pull between the show’s vector and the equal-weight average of the other placed shows on the map in the same period (leave-one-out, the same average as the distance from the group). Candidate words are the neighbours of either vector; x and y are the cosine similarities to each side, and the diagonal lines mark equal ratios.')}</div>`;
-      const n = nodeAt(STORY.a, P), el = document.getElementById('stRest');
-      if (n && n.rest) wordChart(el, { pullA: n.rest.pull_a, pullB: n.rest.pull_b, flip: false, labA: A, labB: 'the other shows on the map', lineB: 'the rest', sideB: 'Language of the other shows on the map', scatter: true,
-        colA: css('--a'), colB: css('--node-edge'), sides: null, key: `r|${STORY.a}|${P}`, p: P, redraw: drawStory });
-      else el.textContent = 'Not available for this period.';
-    } else if (stStep === 2) {
-      body.innerHTML = `<div class="stStep"><h2>What sets ${esc(A)} apart from ${esc(Bn)} on the vocabulary they use around “${T}”</h2>
-        <p class="lead">Now compare two shows head to head (${esc(fmtP(P))}). ${sc ? `Each dot is a word. Across is how close it is in meaning to ${esc(A)}’s language around “${T}”, and up is how close it is to ${esc(Bn)}’s. Words below the diagonal lean toward ${esc(A)} and words above it lean toward ${esc(Bn)}. The colour shows the same thing at a glance.` : `Each side lists words that are closer in meaning to one show’s language around “${T}” than to the other’s.`} They summarize how each show talks. They aren’t our labels for either show.</p>
+      const wxOK = HAS_WXP && WX_PERIODS.has(P);
+      body.innerHTML = `<div class="stStep"><h2>Now that we can measure, what vocabulary differences set two shows apart on “${T}”?</h2>
+        <p class="lead">If you are familiar with these shows, you likely already have a sense of how each show or host feels about ${T === 'democrat' ? 'Democrats' : `“${T}”`} and maybe the language they typically use. <strong>I am trying to measure how they talk.</strong> The catch is that this measurement, one show’s spot on the map, is really a list of 100 numbers (one for each dimension of the word model), and nobody can interpret that directly. What I can do is look at what words, through their contextualized usage, seem to look most like what makes the vocabulary of shows, or groups of shows, different from each other.</p>
+        <p class="lead">As an example, take ${esc(A)} and ${esc(Bn)} in ${esc(fmtP(P))}.</p>
+        ${sc ? `<p class="lead">Imagine two shows standing on two hills, and this chart is the map of the ground between them. Each dot is a word, and together the dots show how the two shows differ and what they share. Across shows how close the contextualized meaning of that word is to ${esc(A)}’s language around “${T}”. Up shows how close it is to ${esc(Bn)}’s language around “${T}”. Words on the diagonal are about as close to both, the language the two shows share. The further below and to the right of the line a word sits, the more it leans toward ${esc(A)}. Words above and to the left of the line lean toward ${esc(Bn)}. The color shows the same thing, lean toward one show or the other, at a glance.</p>
+        <p class="lead">Taken together, and looked at as a larger picture, the words summarize how each show talks, and more specifically which ideas and language represent the difference between them.</p>` : `<p class="lead">Each side lists words that are closer in meaning to one show’s language around “${T}” than to the other’s.</p>`}
+        ${more('How can a word describe language that never uses it?', `<p>Say someone keeps calling the weather “freezing”, “icy”, “snowy” and “frosty”. <strong>Winter</strong> is a pretty good summary of what they’re saying, even though they never actually said it.</p><p>The words on these charts work the same way. They’re the dictionary words that best fit how a show talks around the term, whether the show says them or not. Their meanings come from how all of the shows use them. Think of them as a summary and guide rather than a count, and use the passages to see what was actually said.</p>`)}
+        ${sc ? more('What the dashed lines mean', `<p>The dashed lines split the words into five groups. Words beyond the outer line on ${esc(A)}’s side are closest to ${esc(A)}’s language around “${T}”, and words between the two lines on that side are mostly like ${esc(A)}. Words inside the inner lines are in the middle, the language the two shows share. The same goes on ${esc(Bn)}’s side. The lines mark where a word’s similarity to one show is about 1.5 or 2 times its similarity to the other. I chose those cutoffs to make the chart easier to read, so a word just past a line is not very different from a word just inside it.</p>`) : ''}
         <div class="stCall" id="stOneWord" hidden></div>
         <div class="stBox"><div id="stWords"></div></div>
-        <div class="stLinks"><a href="#" id="stToPas">Read the passages behind these words</a><span class="note"><strong>This compares language, not opinion.</strong> The words tell you where to look and the passages show what was said.</span></div>
-        ${more('Why look at a group of words instead of one?', '<p>Any one word could be a transcription mistake or a topic that came up once. When a bunch of words point the same way, you can trust the pattern more. Read them together, then check the passages.</p>')}
-        ${tech('How the words are picked', 'Each mention becomes a vector: the word2vec vectors of its context window are averaged and multiplied by the à la carte transform (Khodak et al. 2018; Rodriguez, Spirling and Stewart 2023), which corrects for common words dominating the average. Mentions are averaged within episodes, episodes within show and period. Candidate words are the neighbours of either show’s vector, ranked by the log2 ratio of their cosine similarity to one show versus the other. A word can lean toward a show without that show ever saying it.')}</div>`;
+        ${wxOK ? '<div id="stPas" style="max-width:80ch;margin:12px 0"></div>' : ''}
+        ${more('Why compare two shows’ vocabulary?', `<p>After years of listening to a host, you get a feel for how they talk, but it is hard to say what actually separates one show from another. This chart puts words on that difference, and the passages let you check each word against what was said. A researcher can use it to ask whether two shows, or two hosts inside the same network, talk differently about a topic. A listener can use it to find the language behind a hunch, like the sense that one show frames a subject in a certain way or is using language that might reflect a different targeted demographic. The chart cannot say who is right or what a host believes. The words tell you where to look, and the passages show what was said.</p>`)}
+        ${tech('How the program picks words', 'Each mention becomes a vector: the word2vec vectors of its context window are averaged and multiplied by the à la carte transform (Khodak et al. 2018; Rodriguez, Spirling and Stewart 2023), which corrects for common words dominating the average. Mentions are averaged within episodes, episodes within show and period. Candidate words are the neighbours of either show’s vector, ranked by the log2 ratio of their cosine similarity to one show versus the other. x and y are those cosine similarities, and the diagonal lines mark equal ratios. A word can lean toward a show without that show ever saying it.')}</div>`;
       const e = edgeFor(STORY.a, STORY.b, P), el = document.getElementById('stWords');
+      let topW = null;
       if (e) {
         wordChart(el, { pullA: e.pull_a, pullB: e.pull_b, flip: e.a !== STORY.a, labA: A, labB: Bn, colA: css('--a'), colB: css('--b'), scatter: true,
           sides: null, key: `c|${e.period}|${e.a}|${e.b}`, p: P, redraw: drawStory });
@@ -5171,30 +5165,70 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
         let top = null;
         for (const w of [...(e.pull_a || []), ...(e.pull_b || [])]) { const x = Math.log2(e.a !== STORY.a ? 1 / w.ratio : w.ratio); if (x > 0 && (!top || x > top.x)) top = { w: w.word, x }; }
         const ow = document.getElementById('stOneWord');
-        if (top) { ow.hidden = false; ow.innerHTML = `<strong>Reading one word.</strong> <strong>${esc(top.w.charAt(0).toUpperCase() + top.w.slice(1))}</strong> sits closer to ${esc(Bn)}’s language around “${T}” than to ${esc(A)}’s. That means the words ${esc(Bn)} uses around “${T}” look a lot like the words that usually show up around “${esc(top.w)}” across all of the podcasts.`; }
+        if (top) { topW = top.w; ow.hidden = false; ow.innerHTML = `<strong>Reading one word.</strong> <strong>${esc(top.w.charAt(0).toUpperCase() + top.w.slice(1))}</strong> sits closer to ${esc(Bn)}’s language around “${T}” than to ${esc(A)}’s. That means the words ${esc(Bn)} uses around “${T}” look a lot like the words that usually show up around “${esc(top.w)}” across all of the podcasts.`; }
       }
       else el.textContent = 'No word comparison for this period.';
-      document.getElementById('stToPas').addEventListener('click', ev => { ev.preventDefault(); toExplore('pas'); });
-    } else if (stStep === 3) {
+      // Passages for that word, one per show, loaded only when asked (a period's passage file can be large).
+      const pb = document.getElementById('stPas');
+      if (pb && topW) {
+        let pg = 0, on = false;
+        const drawPas = () => {
+          if (!on) {
+            pb.innerHTML = `<button type="button" id="stPasBtn">Show passages for “${esc(topW)}”</button>`;
+            document.getElementById('stPasBtn').addEventListener('click', () => { on = true; drawPas(); });
+            return;
+          }
+          const src = wxPart(P);
+          if (!src) {
+            pb.innerHTML = '<p class="small">Loading passages for this word…</p>';
+            loadWxPart(P).then(x => { if (x) drawPas(); else pb.innerHTML = '<p class="small">No passages for this period.</p>'; });
+            return;
+          }
+          const kindTxt = { uses: 'USES THE WORD', close: 'CLOSE IN MEANING · the word itself is not used', none: 'NOTHING CLOSE · nearest passage shown for reference' };
+          let most = 1;
+          const sides = [[STORY.a, 'A', 'ta'], [STORY.b, 'B', 'tb']].map(([s, L, cl]) => {
+            const r = src.ex[`c|${s}|${P}|${topW}`];
+            if (!r) return `<div class="trSide"><p class="trSideH ${cl}">${esc(short(s))}</p><p class="small">No passages stored for this word.</p></div>`;
+            const items = [...r.l.map((i, k) => ({ i, kind: 'uses' })), ...r.m.map((i, k) => ({ i, kind: r.p90 !== undefined && r.p90 !== null && (r.ms || [])[k] >= r.p90 ? 'close' : 'none' }))];
+            most = Math.max(most, items.length);
+            const it = items[pg % Math.max(1, items.length)];
+            return `<div class="trSide k-${it ? it.kind : 'none'}"><p class="trSideH ${cl}">${esc(short(s))}</p><p class="small">${r.e} of ${r.n} episodes use “${esc(topW)}” near “${T}”</p>` +
+              (it ? `<p class="trKind">${kindTxt[it.kind]}</p>${trQuote(src.texts[it.i], L, topW)}` : '<p class="small">No passages.</p>') + '</div>';
+          });
+          pb.innerHTML = `<h3 class="sub">Passages for “${esc(topW)}”</h3>` +
+            `<p class="note">These are real passages from each show’s episodes, picked for the word above. Each one carries a label. “Uses the word” means the show actually says it. “Close in meaning” means the passage doesn’t say the word, but it is one of the closest tenth of that show’s mentions to it. “Nothing close” means none of the show’s passages sit near the word, so the one shown is just the nearest, for reference. A word can describe how a show talks without the show ever saying it, so read the passages before you treat the word as a summary of what was said.</p>` +
+            sides.join('') +
+            `<div class="trPager"><button type="button" id="stPasPrev" aria-label="Previous passages">◀</button><span class="small">Passage ${pg % most + 1} of ${most}</span><button type="button" id="stPasNext" aria-label="Next passages">▶</button></div>`;
+          document.getElementById('stPasPrev').addEventListener('click', () => { pg = (pg + most - 1) % most; drawPas(); });
+          document.getElementById('stPasNext').addEventListener('click', () => { pg = (pg + 1) % most; drawPas(); });
+        };
+        drawPas();
+      }
+    } else if (stStep === 2) {
       body.innerHTML = `<div class="stStep"><h2>Every show on one map</h2>
         <p class="lead">Each dot represents one ${who_}show in ${esc(fmtP(P))}. Shows whose language around “${T}” is similar, on average, appear in closer proximity to each other. However, <strong>two dots can be in very close proximity and still disagree completely.</strong> Close proximity only suggests that similar vocabulary appears.</p>
         <div class="stBox"><div id="stMap1"></div></div><div id="stFit"></div>
-        <p class="note">The two coloured dots are the hosts from the last step. Each end of an axis gets a short label written by an AI model from the words at that end, and the words are always shown with it. Hover over a label to see all of its words and the model’s reasoning.</p>
+        <p class="note">The two coloured dots are the shows from the last step. Hollow dots are shows with only 3 to 7 episodes in this period, so their spot on the map is rougher. Each end of an axis gets a short label written by an AI model from the words at that end, and the words are always shown with it. Hover over a label to see all of its words and the model’s reasoning. The map keeps only part of the differences between shows, so when two dots look close, the chart from the last step is where to check.</p>
+        <div class="st3dOnly">
+          <p class="note">The dashed line between the two dots is the mix line, and every spot on it is a mix of the two shows. At 70% ${esc(A)} and 30% ${esc(Bn)}, I take ${esc(A)}’s average meaning of the term, count it at 70%, add ${esc(Bn)}’s average meaning of the term at 30%, and see where that lands. It is a mix of vocabulary, not a real show. Moving along the line shows what lies between the way the two shows talk. The line on the map is only a sketch. The distance between the shows is measured across all 100 dimensions, so a short line can still be a large difference. The height of the terrain shows how many of the period’s shows sit near each spot.</p>
+          <p class="note">The words at a spot change in three steps. From 100% to about 70% ${esc(A)}, they are the words closer to ${esc(A)} than to ${esc(Bn)}. In the middle, they are the words about equally close to both. From about 30% to 0% ${esc(A)}, they are the words closer to ${esc(Bn)}. The pin, the height and the shows nearest to it change at every step. The words only change at those two points, because a word’s closeness to a mix of two shows always lands somewhere between its closeness to each of them.</p>
+          ${more('Why look at a mix of two shows?', `<p>Many dashboards I have seen use a language model to read sentiment, or to score something like misogyny. That means someone decided in advance what counts. This tool does not do that. It starts from the words each show uses around a term, so you can see how two shows differ and what they share without a score deciding it for you. The mix line takes that a step further. Moving along it shows which words sit between two shows, and which other shows stand in that gap. It can also show where the ground is empty, a stretch of language that few shows use. That helps a listener or a researcher find shows whose vocabulary sits between two they already know. I still make choices, like which terms and shows are included, and the axis labels are written by an AI model for utility and accessibility, so this points to where to read. It is not a verdict. Halfway along one line does not mean two shows agree.</p>`)}
+        </div>
         ${tech('How the map is drawn', `Distances between show-period vectors are corrected for sampling noise, then laid out in two dimensions (classical multidimensional scaling, one layout for all periods). Two dimensions keep only part of the variation (${Math.round((M.map_share || 0) * 100)}% for this map), so exact distances are in the charts, not read off the map. Axis labels come from an AI model (Claude) given up to 25 words at each end of an axis; it is told to ignore names and dates, and a label resting on fewer than 4 of those words is marked weak.`)}</div>`;
       storyMap(document.getElementById('stMap1'), false);
       document.getElementById('stFit').innerHTML = fitHtml('overall', !!AX_AI);
-    } else if (stStep === 4) {
+    } else if (stStep === 3) {
       body.innerHTML = `<div class="stStep"><h2>Dots move from period to period</h2>
         <p class="lead" id="stMoveText">Each show leaves a trail of its earlier positions.</p>
         <div class="stBox"><div id="stMap2"></div></div>
-        <p class="note">Faded dots are earlier positions. Each new dot represents another period, ${M.period_kind ? (M.period_days === 91 ? 'a calendar quarter by default' : `a calendar ${perName(M, M.period_days, 1)} in this view (quarters by default)`) : (M.period_days === 91 ? '91 days by default' : `${M.period_days} days in this view (91 by default)`)}. <strong>A move on the map is a clue. The next step checks it.</strong></p>
+        <p class="note">Faded dots are earlier positions. Each new dot represents another period, ${M.period_kind ? (M.period_days === 91 ? 'a calendar quarter by default' : `a calendar ${perName(M, M.period_days, 1)} in this view (quarters by default)`) : (M.period_days === 91 ? '91 days by default' : `${M.period_days} days in this view (91 by default)`)}. <strong>A move on the map is a clue. The next step checks it.</strong><span class="st3dOnly"> In the 3D map, the height of the terrain shows how many of the current period’s shows sit near each spot, so the earlier dots on a trail should be read without the height.</span></p>
         ${tech('Reading a trail', 'All periods share one layout, so a show’s dots in different periods can be compared. Only two dimensions are shown, so the map captures just part of any move, and a move that looks big or small may differ in the full space. Dashed, empty dots (3 to 7 episodes) move more from noise alone. That is why the distance chart with its ranges, not the trail, is the test.')}</div>`;
       const mv = storyMap(document.getElementById('stMap2'), true);
       const s = [mv.a && `${esc(A)}’s dot ${mv.a.txt} over the past ${mv.a.m} months`, mv.b && `${esc(Bn)}’s ${mv.b.txt}`].filter(Boolean).join(', while ');
       document.getElementById('stMoveText').innerHTML = 'Each show leaves a trail of its earlier positions. Read it against the axis labels' + (s ? `: ${s}.` : '.');
-    } else if (stStep === 5) {
+    } else if (stStep === 4) {
       body.innerHTML = `<div class="stStep"><h2>Following two shows over time</h2>
-        <p class="lead">How different was each host’s language around “${T}” from the other ${who_}shows on the map, period by period? <strong>Higher values on the graph mean further from the group.</strong> The lines show the 90% range, and the shaded period is the one above.</p>
+        <p class="lead">How different was each host’s language around “${T}” from the other ${who_}shows on the map, period by period? <strong>Higher values on the graph mean further from the group.</strong> The group is the average of the other shows on the map in that period. The lines show the 90% range, and the shaded period is the one above.</p>
         <div class="stBox"><div id="stTs"></div></div><p class="note" id="stTsNote"></p>
         <p class="note">I use this view in the tutorial because two lines measured against the same group are easier to read at first. On the dashboard, this chart opens on the distance between the two shows instead, and this view is one of the choices in the menu above it. <a href="#" id="stTsView">Open this view on the dashboard →</a></p>
         ${tech('What the numbers are', 'Each point is a show’s distance from the equal-weight average of the other placed shows in that period (leave-one-out), minus the distance expected from sampling noise alone (two random sets of episodes from one show also differ a little). 90% intervals come from resampling episodes; a hollow dot means the interval reaches 0, so the difference can’t be told apart from chance.')}</div>`;
