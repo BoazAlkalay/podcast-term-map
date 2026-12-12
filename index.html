@@ -892,6 +892,15 @@ details.pair2[open] > summary::after, details.ctl-more[open] > summary::after, #
 .st3dOnly { display: none; }
 .stIs3d .st3dOnly { display: revert; }
 .stIs3d .stFlatOnly { display: none; }
+/* Section 3 view switch (2026-12-11): Flat | Contours | 3D replaces the checkbox and the terrain's own Flat / 3D buttons */
+#trSwitchRow label[for="trOn"] { display: none; }
+.trViewSeg { display: inline-flex; border: 1px solid #B9BDB5; border-radius: 10px; overflow: hidden; }
+.trViewSeg button { font: inherit; display: flex; flex-direction: column; align-items: center; line-height: 1.1; min-height: 44px; padding: 4px 14px; border: none; background: #fff; color: var(--text); cursor: pointer; }
+.trViewSeg button + button { border-left: 1px solid #B9BDB5; }
+.trViewSeg button span { font-size: 12px; color: var(--text-2); }
+.trViewSeg button[aria-pressed="true"] { background: #1B2230; color: #fff; }
+.trViewSeg button[aria-pressed="true"] span { color: #D5D9E0; }
+.trTools .trSeg[aria-label="View"] { display: none; }
 </style>
 </head>
 <body>
@@ -3391,6 +3400,8 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   // shading spread and thirds, noise-corrected closest shows, words and passages in 3 stops (claude/terrain_audit.md items 1-12).
   // terrain tooltips (2026-12-10, apply_terrain_tips.py): edge titles hint on hover, popup on click; instant cards for trail points,
   // trail lines, the pin and the mix line; the range bars' marks name themselves.
+  // terrain view switch (2026-12-11, apply_terrain_viewswitch.py): Flat | Contours | 3D above section 3's map, replacing the checkbox and
+  // the terrain toolbar's own Flat / 3D buttons; the default is one constant (TR_SEC3_DEFAULT).
   // terrain tutorial (2026-12-11, apply_terrain_tutorial.py): Flat / 3D toggle in the tutorial's map and movement steps; 3D is a
   // separate copy of the terrain for STORY / STORY_P (own settings key), sharing the drawing functions.
   // terrain sides (2026-12-11, apply_terrain_sides.py): C and D can join side A or B; multi-show sides are averages, with distance
@@ -3414,7 +3425,17 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     step: 5, pairKey: '', pview: 'spot', pp: 0, pw: null, word: null, paint: false, more: false, hover: null,
     histHover: false, profile: false, wordUse: false, built: false, autoFit: true, needFit: true, names: 'auto', drawer: false, dw: null, dwp: 0, dpp: 0, dhover: null };
   try { TR.big = localStorage.getItem('terrainBig') === '1'; TR.hw = localStorage.getItem('terrainHeight') || 'shows'; } catch (e) {}
-  try { TR.on = URLQ.get('terrain') === '1' || (URLQ.get('terrain') !== '0' && localStorage.getItem('terrainView') === '1'); } catch (e) {}
+  // Section 3 view (2026-12-11, apply_terrain_viewswitch.py): Flat (the original map) | Contours (the land from above) | 3D.
+  // TR_SEC3_DEFAULT is what a first-time visitor gets; set it to '3d' (or 'contours') to make the terrain the default.
+  // The reader's choice is kept in localStorage sec3View; the older key terrainView ('1' = terrain on) is still read.
+  const TR_SEC3_DEFAULT = 'flat';
+  try {
+    const q = URLQ.get('terrain'), old = localStorage.getItem('terrainView');
+    let v = localStorage.getItem('sec3View') || (old === '1' ? (TR.view === 'flat' ? 'contours' : '3d') : old === '0' ? 'flat' : TR_SEC3_DEFAULT);
+    if (q === '0') v = 'flat'; else if (q === '1' && v === 'flat') v = window.innerWidth < 760 ? 'contours' : '3d';
+    if (!['flat', 'contours', '3d'].includes(v)) v = TR_SEC3_DEFAULT;
+    TR.on = v !== 'flat'; if (TR.on) TR.view = v === 'contours' ? 'flat' : '3d';
+  } catch (e) {}
   const TR_W = 600, TR_H = 440, TR_NAMES_MAX = 18;
   let TR_PW = 560, TR_PH = 410;   // map panel size; "Larger map" scales both by the same factor (same model area, more pixels)   // TR_NAMES_MAX: other show names in view, Names = Auto           // model space and the map panel (CSS px)
   const TR_LV = [0.10, 0.22, 0.36, 0.52, 0.68, 0.84];
@@ -3726,9 +3747,9 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
             <p>The map keeps only part of the differences between shows (the share is in the corner), because 100 dimensions are squeezed into two. Check a pair’s distance (under the map, and in section 4) before trusting how close two dots look.</p>
             <p>Dashed, hollow dots are shows with few episodes this period (under ${MIN_EP}): placed roughly, and left out of the height. Shows with under 15 episodes carry their count.</p>
             <p>Sides: when you add a third or fourth show (C, D) in the bar at the top, it is marked on the map. In the Sides row above the map you can put it with A or with B. A side with several shows is drawn as a diamond at their average spot, with its shows ringed, and the mix line runs between the two sides’ averages (each show counts once). Its distance and word chart are worked out on this page with the same definitions as the stored ones; the range is approximate, and no passages are chosen for that exact split, so each show’s typical passages are shown instead. A side needs all its shows placed with enough episodes in the period.</p>
-            <p>Blue and orange lines show where the two picked shows sat in earlier periods (Display › Trail sets how many); arrowheads point forward in time and older points fade. Click a point to go to that period; “Back to …” returns for 10 seconds. In Flat they lie on the map. In 3D they float level with each show’s dot, with a short upright tick at each past point, because the land is drawn for this period only and those older positions do not sit on it.</p>
+            <p>Blue and orange lines show where the two picked shows sat in earlier periods (Display › Trail sets how many); arrowheads point forward in time and older points fade. Click a point to go to that period; “Back to …” returns for 10 seconds. In Contours they lie on the map. In 3D they float level with each show’s dot, with a short upright tick at each past point, because the land is drawn for this period only and those older positions do not sit on it.</p>
             <p>The dashed mix line runs straight between the two dots, above the land; the grey line under it is its shadow. Each point on it blends how the two shows talk, in the shares shown (70% A · 30% B is a weighted average of the two shows’ averages, counting A’s 70% and B’s 30%). The words at a point come from this pair’s own comparison in section 4. It is a mix of vocabulary, not a real show. The line on the map is a sketch: the distance under the map is measured in the full space, so a short line can still be a large difference.</p>
-            <p>Height (Display › Height). Shows nearby, the default: higher means a larger share of this period’s shows (those with ${MIN_EP}+ episodes) sit nearby on the flat map. Episodes nearby: each show counts by its episodes this period, so higher means a larger share of the period’s episodes, and a show that posts daily raises the land more than a weekly one. Either way it is a share, so a period with more shows placed does not look higher for that reason alone, and it is not a number to read off. Angle only moves the camera. Read exact positions in Flat.</p>
+            <p>Height (Display › Height). Shows nearby, the default: higher means a larger share of this period’s shows (those with ${MIN_EP}+ episodes) sit nearby on the flat map. Episodes nearby: each show counts by its episodes this period, so higher means a larger share of the period’s episodes, and a show that posts daily raises the land more than a weekly one. Either way it is a share, so a period with more shows placed does not look higher for that reason alone, and it is not a number to read off. Angle only moves the camera. Read exact positions in Contours or Flat.</p>
             <p>The zoom stays the same when you step to another period, so the spread of dots compares across periods; “This period” fits the view to the period you are on.</p>
             <p>Map: the Similarity map places each show among all the shows. Relative to the group measures each show from that period’s group average, which removes what all the shows did together (often the news cycle); the land and the paths are then drawn in that space. The pair’s words, passages and distance are the same in both, because the group average cancels out when two shows are compared. Trail sets how many earlier periods the paths show. Both menus are the same settings as in the normal map.</p>
           </details>
@@ -4827,6 +4848,27 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     if (t.textContent !== tt) t.textContent = tt;
     if (w.textContent !== ww) w.textContent = ww;
   }
+  // Flat | Contours | 3D for section 3, in the switch row above the map (it replaces the "Terrain view" checkbox, which stays
+  // in the page, hidden, as the on / off state). Shown with both the original map and the terrain, so either is one click away.
+  function trSec3View() { return !TR.on ? 'flat' : TR.view === 'flat' ? 'contours' : '3d'; }
+  function trViewSeg() {
+    const row = document.getElementById('trSwitchRow'); if (!row) return;
+    let seg = document.getElementById('trViewSeg');
+    if (!seg) { seg = document.createElement('div'); seg.id = 'trViewSeg'; seg.className = 'trViewSeg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Map view');
+      seg.innerHTML = `<button type="button" data-sv="flat" title="The original map: each show is a dot. No land and no mix line."><b>Flat</b><span>dots only</span></button>` +
+        `<button type="button" data-sv="contours" title="The land seen from straight above: height shows as contour rings."><b>Contours</b><span>land from above</span></button>` +
+        `<button type="button" data-sv="3d" title="Tilted land for this period: higher ground means more shows nearby."><b>3D</b><span>height = crowding</span></button>`;
+      seg.addEventListener('click', e => { const b = e.target.closest('[data-sv]'); if (!b) return; const v = b.dataset.sv;
+        try { localStorage.setItem('sec3View', v); } catch (err) {}
+        if (v !== 'flat') { if (TR.view !== (v === 'contours' ? 'flat' : '3d')) { TR.view = v === 'contours' ? 'flat' : '3d'; if (TR.autoFit) TR.needFit = true; } }
+        const sw = document.getElementById('trOn'), on = v !== 'flat';
+        if (sw && sw.checked !== on) { sw.checked = on; sw.dispatchEvent(new Event('change')); } else render(); });
+      row.prepend(seg); }
+    const v = trSec3View(), ep = trHW() === 'episodes';
+    seg.querySelectorAll('[data-sv]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sv === v));
+    const b3 = seg.querySelector('[data-sv="3d"]'); b3.querySelector('span').textContent = ep ? 'height = episodes' : 'height = crowding';
+    b3.title = ep ? 'Tilted land for this period: higher ground means more of the period’s episodes nearby.' : 'Tilted land for this period: higher ground means more shows nearby.';
+  }
   function trModeSeg() {
     const row = document.getElementById('trSwitchRow'); if (!row) return;
     let seg = document.getElementById('trModeSeg');
@@ -4841,7 +4883,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
     const sw = document.getElementById('trOn'); if (sw) sw.checked = TR.on;
     const panel = document.getElementById('terrainPanel'), map = document.getElementById('mapPanel'), grp = document.getElementById('trGroups');
     const show = TR.on;   // shows and groups mode (groups drawn on the land since 2026-12-11)
-    trModeSeg(); trSec4();
+    trViewSeg(); trModeSeg(); trSec4();
     if (grp) grp.hidden = true;
     panel.hidden = !show; map.hidden = TR.on;
     if (!show || !state.open[3]) return;
@@ -4852,7 +4894,7 @@ function perLong(m) { const k = m && m.period_kind && PER_KIND[m.period_days]; r
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-aifit]')) setTimeout(() => trUpdate(), 0); });
   document.getElementById('trOn').addEventListener('change', e => {
     TR.on = e.target.checked;
-    try { localStorage.setItem('terrainView', TR.on ? '1' : '0'); } catch (err) {}
+    try { localStorage.setItem('terrainView', TR.on ? '1' : '0'); localStorage.setItem('sec3View', trSec3View()); } catch (err) {}
     if (!TR.on) { fitted = false; setTimeout(() => { try { cy.resize(); } catch (err) {} render(); }, 0); }
     render();
   });
